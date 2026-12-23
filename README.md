@@ -18,6 +18,20 @@ The light follows the network. It's bright day while your face gets through, sun
 
 It never fakes you. Every movement in the drawing is a reading that arrived. When readings stop, the drawing stops. You choose the hair, skin tone, glasses and beard yourself; the camera doesn't guess them.
 
+## For the judges
+
+Open the hosted page and the demo is there, with no sign-up, no key and no camera. Drag the slider to weaken the network. The demo's movement is made up for now, and the page says so.
+
+| Criterion | Where to look |
+|---|---|
+| Use of underlying technology | `app/presage.js` starts the SmartSpectra SDK and asks for face points, breathing and pulse. `src/readings.js` decides which readings to believe. `src/sender.js` picks what fits the network. Each signal has its own job: the face moves the drawing, breathing moves the chest, and the pulse is what's left when nothing else gets through. |
+| Usability and user experience | The other person taps a link, with nothing to install. The caller always sees what is reaching them (`app/window.js`), and can hide the heartbeat, mute the voice or turn off the video. |
+| Originality and creativity | The readings carry the call when the video can't. The drawing stops when the person leaves or the readings stop, and the page says how long it has been. `src/receiver.js` holds those rules, and `test/receiver.test.js` and `test/core.test.js` check them. |
+
+## Results from real calls
+
+**Waiting for the calls.** Nothing here has been measured on real calls yet. This section will say how many calls were made, on which phones and networks, how often the drawing took over, and what went wrong.
+
 ## Try it without a camera
 
 You need [Node.js](https://nodejs.org) 22.12 or newer.
