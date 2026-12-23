@@ -11,3 +11,5 @@ still-here-settings.json
 minutes/
 *.still
 .wrangler/
+call-test-notes.txt
+call-test-readings.json

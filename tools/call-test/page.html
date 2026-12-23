@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Still Here call test</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:#1b1440;color:#fff1d6;font:18px/1.4 system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+#sides{background:#170f38;padding:24px;display:grid;grid-template-rows:1fr 1fr;gap:20px;height:100vh}
+section{position:relative;min-height:0;border-radius:20px;overflow:hidden;background:#2a1e68}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+section b{position:absolute;left:16px;top:12px;background:#170f38;padding:6px 14px;border-radius:99px;font-size:16px}
+section i{position:absolute;right:16px;top:12px;background:#ff5a3c;color:#170f38;font-style:normal;font-weight:700;padding:6px 14px;border-radius:99px;font-size:16px}
+section i.unsure{background:#40347f;color:#fff1d6}
+canvas{position:absolute;left:0;bottom:0;width:100%;height:64px;background:#170f38cc}
+main{display:grid;align-content:center;justify-items:start;gap:16px;padding:5vw;position:relative}
+h1{font-size:clamp(38px,4.6vw,72px);line-height:1.02;letter-spacing:-.03em;margin:0;font-weight:900;text-wrap:balance}
+p{margin:0;color:#cfc6ea;font-size:21px;max-width:38ch}
+button{font:inherit;font-weight:700;border:0;border-radius:99px;background:#ffc02e;color:#170f38;padding:16px 34px;cursor:pointer;font-size:20px}
+label{color:#cfc6ea;display:grid;gap:8px}input{font:inherit;font-size:20px;color:#fff1d6;background:#2a1e68;border:2px solid #40347f;border-radius:14px;padding:12px 16px;width:170px}
+form{display:flex;gap:14px;align-items:end;flex-wrap:wrap}
+#stop{position:absolute;right:28px;bottom:24px;background:none;color:#cfc6ea;font-size:16px;padding:10px}
+#left{font-size:30px;color:#ffc02e;font-variant-numeric:tabular-nums}
+#ring{width:190px;height:190px;border-radius:50%;border:8px solid #ffc02e;margin:10px 0}
+pre{white-space:pre-wrap;font:14px/1.5 ui-monospace,Consolas,monospace;margin:0;max-height:44vh;overflow:auto;color:#fff1d6}
+</style></head><body>
+<div id="sides"><section><video id="nearv" muted playsinline></video><b>Your webcam</b><i id="nearp" hidden></i><canvas id="nearc"></canvas></section>
+<section><video id="farv" muted playsinline></video><b>After a call squeezes it</b><i id="farp" hidden></i><canvas id="farc"></canvas></section></div>
+<main>
+  <h1 id="big">Can Presage read you through a call?</h1>
+  <p id="small">About 3 minutes, and about 12 to 15 credits. Sit still with your face and upper chest in view, and keep this page open in front.</p>
+  <div id="ring" hidden></div><div id="left"></div>
+  <pre id="notes" hidden></pre>
+  <form id="form"><label><span id="ask">Credits in your Presage account now (you can skip this)</span><input id="credits" type="number" min="0" step="any" inputmode="decimal"></label><button id="go">Start</button></form>
+  <button id="stop" hidden>Stop the test</button>
+</main>
+<script>globalThis.FAR='/*FAR*/'</script><script type="module">/*SCRIPT*/</script></body></html>
