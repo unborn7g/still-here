@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Still Here</title>
+<meta name="claude:search" content="A phone page showing a person as one living line drawing, with a slider that weakens the network from face to breath to heartbeat. This version plays made-up movement and says so. Night purple, cream lines, a coral heart.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1440">
+<meta name="description" content="A call that shows you're there when the network can't carry video.">
+<style>
+@font-face{font-family:Display;src:url(fonts/display.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Text;src:url(fonts/text.woff2) format("woff2");font-display:swap}
+:root{color-scheme:dark;--night:#1b1440;--body:#271d5c;--cream:#fff1d6;--gold:#ffc94d;--coral:#ff6b4a;--dim:#a79fcb}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--night);color:var(--cream);font:16px/1.4 Text,system-ui,sans-serif;overflow:hidden}
+[hidden]{display:none!important}
+#app{height:100%;max-width:560px;margin:auto;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px 0}
+h1{font:900 22px/1 Display,system-ui;margin:0;letter-spacing:-.01em;overflow-wrap:anywhere}
+#label{background:var(--gold);color:var(--night);border-radius:99px;padding:6px 12px;font-size:14px;line-height:1.2;text-align:center}
+main{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#words{position:absolute;left:20px;right:20px;bottom:7%;text-align:center;opacity:0;transition:opacity .35s;pointer-events:none}
+#words.on{opacity:1}
+#big{font:900 clamp(40px,14vw,68px)/.98 Display,system-ui;letter-spacing:-.03em;margin:0;text-wrap:balance}
+#over{margin:0 0 6px;font-size:19px}
+#small{margin:8px 0 0;color:var(--dim);font-size:17px;text-wrap:balance}
+#words.lost,#words.low{bottom:0;padding:64px 20px 20px;left:0;right:0;background:linear-gradient(transparent,var(--night) 45%)}
+#words.lost #big{font-size:clamp(34px,11vw,54px);font-variant-numeric:tabular-nums}
+footer{padding:14px 20px 18px;display:grid;gap:12px}
+#gets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0;padding:0;list-style:none}
+#gets li{display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border-radius:12px;color:var(--dim);
+  background:transparent;box-shadow:inset 0 0 0 1.5px #453a80;transition:background .3s,color .3s,box-shadow .3s}
+#gets li.on{background:var(--cream);color:var(--night);box-shadow:none}
+#gets svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.net{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.net label{font-size:17px}
+#speed{color:var(--dim);font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:-6px 0;background:none;display:block;cursor:grab;touch-action:none}
+input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:9px;background:linear-gradient(90deg,var(--cream) var(--at,100%),#453a80 var(--at,100%))}
+input[type=range]::-moz-range-track{height:10px;border-radius:9px;background:linear-gradient(90deg,var(--cream) var(--at,100%),#453a80 var(--at,100%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;margin-top:-12px;border-radius:50%;background:var(--cream);border:9px solid var(--cream);box-shadow:inset 0 0 0 9px var(--night),0 0 0 5px var(--night)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--night);border:9px solid var(--cream);box-shadow:0 0 0 5px var(--night)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:4px;border-radius:12px}
+.play{display:flex;align-items:center;gap:14px}
+#bar{flex:1;height:4px;border-radius:4px;background:#453a80;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--dim)}
+button{font:inherit;border:0;color:inherit;background:none;cursor:pointer}
+#toggle{width:44px;height:44px;margin:-6px 0 -6px -8px;padding:10px;color:var(--cream)}
+#toggle svg{width:24px;height:24px;fill:currentColor;display:block}
+#clock{color:var(--dim);font-variant-numeric:tabular-nums;font-size:15px}
+.cover{position:fixed;inset:0;background:var(--night);display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:28px}
+.cover h2{font:900 clamp(38px,12vw,60px)/1 Display,system-ui;letter-spacing:-.03em;margin:0;overflow-wrap:anywhere}
+.cover p{margin:0;color:var(--dim);max-width:30ch;font-size:17px}
+.pill{background:var(--gold);color:var(--night);border-radius:99px;min-height:56px;padding:0 34px;font-size:18px;margin-top:12px}
+#end{background:#1b1440e8}
+body.call #replay{display:none}
+#hang{display:none}
+body.call #hang{display:block;background:var(--coral);color:var(--night);border-radius:99px;min-height:52px;font-size:17px}
+@media (max-height:620px){#gets li{height:34px}footer{gap:8px;padding-block:8px 12px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1 id="name">Still Here</h1><span id="label">loading</span></header>
+  <main>
+    <canvas id="picture" role="img" aria-label="A line drawing"></canvas>
+    <div id="words" aria-live="polite"><p id="over"></p><p id="big"></p><p id="small"></p></div>
+  </main>
+  <footer>
+    <ul id="gets" aria-label="What is getting through">
+      <li id="get-face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10v.1M15 10v.1M8.500 14.500c2 2.300 5 2.300 7 0"/></svg>face</li>
+      <li id="get-breath"><svg viewBox="0 0 24 24"><path d="M3 9h10a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h6"/></svg>breath</li>
+      <li id="get-pulse"><svg viewBox="0 0 24 24"><path d="M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z"/></svg>heartbeat</li>
+    </ul>
+    <div id="replay">
+      <div class="net"><label for="network">Drag to weaken the network</label><span id="speed"></span></div>
+      <input id="network" type="range" min="0" max="1000" value="1000">
+      <div class="play">
+        <button id="toggle" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="icon" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+        <div id="bar"><i></i></div><span id="clock">0:00</span>
+      </div>
+    </div>
+    <button id="hang">End call</button>
+  </footer>
+</div>
+<section class="cover" id="ring" hidden>
+  <h2 id="caller"></h2><p>is calling. No picture is sent, only a drawing made from what their camera reads.</p>
+  <button class="pill" id="answer">Answer</button><p id="ringlabel"></p>
+</section>
+<section class="cover" id="end" hidden>
+  <h2 id="endbig"></h2><p id="endsmall"></p><button class="pill" id="again"></button>
+</section>
+<script type="module" src="main.js"></script>
+</body>
+</html>
