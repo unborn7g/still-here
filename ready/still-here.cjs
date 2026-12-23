@@ -3989,6 +3989,7 @@ var init_readings = __esm({
       rate = null;
       rateAt = -Infinity;
       wave = [];
+      raw = [];
       last = -Infinity;
       pulse(t, rate, stable) {
         if (stable) {
@@ -4000,22 +4001,28 @@ var init_readings = __esm({
         return this.rate !== null && t - this.rateAt < 8e3;
       }
       add(t, v) {
-        const w = this.wave;
-        if (w.length && t <= w.at(-1)[0]) return null;
-        if (w.length && t - w.at(-1)[0] > 500) w.length = 0;
-        w.push([t, v]);
-        while (w.length && t - w[0][0] > 3e3) w.shift();
+        const w = this.wave, raw = this.raw;
+        if (raw.length && t <= raw.at(-1)[0]) return null;
+        if (raw.length && t - raw.at(-1)[0] > 500) w.length = raw.length = 0;
+        raw.push([t, v]);
+        if (raw.length > 3) raw.shift();
+        if (raw.length < 3) return null;
+        w.push([raw[1][0], (raw[0][1] + raw[1][1] + raw[2][1]) / 3]);
+        while (w.at(-1)[0] - w[0][0] > 3e3) w.shift();
         if (!this.known(t) || w.length < 40) return null;
-        const gap = 6e4 / this.rate, look = Math.min(260, gap * 0.3);
-        const i = w.findIndex((p) => p[0] >= t - look);
+        const gap = 6e4 / this.rate, look = gap * 0.2, end = w.at(-1)[0];
+        const i = w.findIndex((p) => p[0] >= end - look);
         if (i < 1) return null;
         const [pt, pv] = w[i];
-        if (pt - this.last < gap * 0.62) return null;
-        for (const p of w) if (Math.abs(p[0] - pt) <= look && p[1] > pv) return null;
-        let mean = 0;
-        for (const p of w) mean += p[1];
-        mean /= w.length;
-        if (pv <= mean) return null;
+        if (pt - this.last < gap * 0.7) return null;
+        let dip = pv, top = -Infinity, floor = Infinity;
+        for (const [at2, x] of w) {
+          if (Math.abs(at2 - pt) <= look && x > pv) return null;
+          if (at2 < pt && pt - at2 < gap) dip = Math.min(dip, x);
+          top = Math.max(top, x);
+          floor = Math.min(floor, x);
+        }
+        if (pv - dip < (top - floor) * 0.15) return null;
         this.last = pt;
         return pt;
       }
@@ -4039,6 +4046,7 @@ var init_readings = __esm({
           if (!here) {
             this.breath.reset();
             this.beats.wave = [];
+            this.beats.raw = [];
           }
           this.emit({ kind: "status", t, present: here });
         }
