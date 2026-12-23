@@ -1,7 +1,7 @@
 import qrcode from 'qrcode-generator';
 import { OpusDecoder } from 'opus-decoder';
 import { faceAt } from '../madeup/movement.js';
-import { Figure, HAIR } from '../src/figure.js';
+import { Figure, HAIR, SKIN } from '../src/figure.js';
 import { BUNDLE, TALK, unbundle } from '../src/line.js';
 import { Opening, Receiver } from '../src/receiver.js';
 import { WITH_VOICE } from '../src/sender.js';
@@ -43,7 +43,21 @@ function heard(m) {
 let toastTimer; function toast(text) { set('toast', text); $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3500); }
 const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast('Link copied'); } catch { toast('Select the link and press Ctrl+C'); } };
 
-for (const hair of HAIR) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = hair === 'none' ? 'no hair' : hair === 'wrap' ? 'headwrap' : hair; b.dataset.hair = hair; b.onclick = () => look({ hair }); $('hair').append(b); }
+// Little heads to choose from
+for (const hair of HAIR) {
+  const b = document.createElement('button'), c = document.createElement('canvas'); b.className = 'head'; b.dataset.hair = hair; c.width = c.height = 168; b.append(c);
+  b.setAttribute('aria-label', { none: 'no hair', wrap: 'headwrap', short: 'short hair', long: 'long hair' }[hair] ?? hair); b.onclick = () => look({ hair }); $('hair').append(b);
+}
+SKIN.forEach((colour, skin) => { const b = document.createElement('button'); b.className = 'tone'; b.style.background = colour; b.dataset.skin = skin; b.setAttribute('aria-label', `skin ${skin + 1} of ${SKIN.length}`); b.onclick = () => look({ skin }); $('glasses').before(b); });
+let drawn = '';
+function heads() {
+  const now = JSON.stringify([s.look.skin, s.look.glasses, s.look.beard]); if (now === drawn) return; drawn = now;
+  for (const b of $('hair').children) {
+    const f = new Figure({ ...s.look, hair: b.dataset.hair }), c = b.firstChild.getContext('2d');
+    f.update({ level: 'face', face: SAMPLE, breath: null, beat: null, heartKnown: false }, 5000);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 168, 168); c.setTransform(1.12, 0, 0, 1.12, -9, -36); f.draw(c, 166, 246);
+  }
+}
 const look = (change) => { s.look = { ...s.look, ...change }; send({ do: 'setup', look: s.look }); paint(s); };
 $('glasses').onclick = () => look({ glasses: !s.look.glasses }); $('beard').onclick = () => look({ beard: !s.look.beard });
 $('name').onchange = () => send({ do: 'setup', name: $('name').value });
@@ -77,6 +91,7 @@ function paint(old) {
   $('keyfield').hidden = s.hasKey; set('cost', s.practice ? 'Practice: made-up movement, no camera, no credits.' : 'Uses about 2 Presage credits a minute while the camera is on.');
   set('start', s.practice ? 'Start practice' : 'Turn on the camera');
   for (const b of $('hair').children) b.setAttribute('aria-pressed', b.dataset.hair === s.look.hair);
+  for (const b of document.querySelectorAll('.tone')) b.setAttribute('aria-pressed', Number(b.dataset.skin) === s.look.skin); heads();
   $('glasses').setAttribute('aria-pressed', s.look.glasses); $('beard').setAttribute('aria-pressed', s.look.beard); figure.look = { ...figure.look, ...s.look };
   set('hint1', s.hint); if (s.stage === 'setup' && mic && old?.stage !== 'setup') { mic.stop(); mic = null; }
   if (s.link && $('link').textContent !== s.link) { set('link', s.link); const q = qrcode(0, 'M'); q.addData(s.link); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('qr').querySelector('path').setAttribute('fill', '#1b1440'); $('qr').querySelector('rect')?.setAttribute('fill', '#fff1d6'); }
@@ -102,6 +117,7 @@ function paint(old) {
 }
 
 const ago = (ms) => { const n = Math.max(1, Math.round(ms / 1000)); return n < 60 ? `${n} second${n === 1 ? '' : 's'} ago` : `${Math.floor(n / 60)} min ago`; };
+let lit = '';
 function frame(t) {
   const ms = Math.min(100, t - (before ?? t)); before = t;
   const canvas = $('canvas'), d = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
@@ -110,7 +126,7 @@ function frame(t) {
   if (s) {
     let big = '', small = '', over = '', on = { };
     if (s.stage !== 'on') {         // a still sample while choosing: it never moves, so it can't be mistaken for you
-      figure.update({ level: 'face', face: SAMPLE, breath: null, beat: null, heartKnown: false }, 1000); set('tag', s.stage === 'setup' ? 'Pick how you look. This is a sample, not you yet.' : 'You\'ll take over this drawing in a moment.');
+      figure.update({ level: 'face', face: SAMPLE, breath: null, beat: null, heartKnown: false }, 1000); set('tag', s.stage === 'setup' ? 'A sample. Make it look like you.' : 'You\'ll take over this drawing in a moment.');
     } else {
       const seen = opening.ease(seenBy.look(Date.now()), Date.now()); figure.update(seen, ms);
       const lost = ['away', 'silent', 'waiting'].includes(seen.level);
@@ -119,16 +135,18 @@ function frame(t) {
       else if (seen.level === 'silent') { over = 'Last heard from you'; big = ago(seen.heardAgo); small = 'Nothing is being read.'; }
       else if (seen.level === 'waiting') small = seen.opening ? 'One moment.' : 'Looking for you. Sit where the camera can see your face and chest.';
       else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? 'That\'s your heartbeat.' : 'Your heartbeat isn\'t readable right now.'; }
-      else if (seen.level === 'breath') small = seen.breath === null ? 'Not enough network for your face.' : 'Not enough network for your face. That\'s your breathing.';
+      else if (seen.level === 'breath') small = seen.breath === null ? 'Too weak for your face.' : 'Too weak for your face. That\'s your breathing.';
       on = { face: !lost && seen.layers.face, voice: seen.layers.voice, breath: !lost && seen.breath !== null, pulse: seen.heartKnown };
-      set('breathtext', !lost && seen.breath === null && seen.layers.breath ? 'Breathing, once you\'re still' : 'Breathing');
+      set('breathtext', !lost && seen.breath === null && seen.layers.breath ? 'Breathing: sit still' : 'Breathing');
     }
     figure.draw(c, w, h);
+    const { sky, shirt, text } = figure.scene();
+    if (lit !== sky + shirt) { lit = sky + shirt; const p = $('picture').style; p.setProperty('--sky', sky); p.setProperty('--shirt', shirt); p.setProperty('--text', text); }
     $('words').hidden = !(big || small); set('over', over); set('big', big); set('small', small);
     for (const k of ['face', 'voice', 'breath', 'pulse']) $(`s-${k}`).classList.toggle('on', !!on[k]);
   }
   requestAnimationFrame(frame);
 }
-const SAMPLE = faceAt(16500).points;
+const SAMPLE = faceAt(15000).points;
 connect(); requestAnimationFrame(frame);
 if (location.search.includes('test')) globalThis.stillHere = { get state() { return s; }, get seen() { return seenBy.look(Date.now()); }, get heard() { return speaker?.heard ?? 0; } };

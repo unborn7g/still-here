@@ -1,4 +1,5 @@
 // Draws what the receiver says is true, and puts it into words.
+import { Figure } from '../src/figure.js';
 export const $ = (id) => document.getElementById(id);
 export const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 
@@ -12,6 +13,19 @@ export function size() {
 }
 new ResizeObserver(() => { size(); if (latest) latest.draw(c, W, H); }).observe($('picture'));
 
+// The whole page takes its light from the drawing.
+let lit = '';
+function paint(figure) {
+  latest = figure; figure.draw(c, W, H);
+  const { sky, shirt, text } = figure.scene();
+  if (lit === sky + shirt) return;
+  lit = sky + shirt; const s = document.documentElement.style;
+  s.setProperty('--sky', sky); s.setProperty('--shirt', shirt); s.setProperty('--text', text);
+  document.querySelector('meta[name=theme-color]').content = sky;
+}
+// Someone who hasn't been answered yet is only a shape.
+export function pose(look, awake) { const f = new Figure(look); f.pose(awake); size(); paint(f); }
+
 export const ago = (ms) => {
   const s = Math.max(1, Math.round(ms / 1000));
   if (s < 60) return `${s} second${s === 1 ? '' : 's'} ago`;
@@ -20,29 +34,24 @@ export const ago = (ms) => {
 };
 
 export function show(seen, figure, who, ms, hasVoice) {
-  latest = figure;
-  figure.update(seen, ms); figure.draw(c, W, H);
+  figure.update(seen, ms); paint(figure);
   let big = '', small = '', over = '';
   if (seen.level === 'away') { const v = seen.layers.voice; over = `${v ? 'Last saw' : 'Last heard from'} ${who}`; big = ago(v ? seen.seenAgo : seen.heardAgo); small = v ? 'You can still hear them.' : 'Their camera can’t see them.'; }
   else if (seen.level === 'silent') { over = `Last heard from ${who}`; big = ago(seen.heardAgo); small = 'Nothing is getting through.'; }
   else if (seen.level === 'waiting') { big = seen.opening ? 'one moment' : 'waiting'; small = seen.opening ? `${who} is coming through.` : `Nothing has arrived from ${who} yet.`; }
   else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? `That's ${who}'s heartbeat.` : 'Their heartbeat isn\'t readable right now.'; }
-  else if (seen.level === 'breath') small = seen.breath === null ? 'Not enough network for a face.' : `Not enough network for a face. That's ${who} breathing.`;
+  else if (seen.level === 'breath') small = seen.breath === null ? 'The network is too weak for a face.' : `${hasVoice && !seen.layers.voice ? 'Too weak for a face or a voice.' : 'Too weak for a face.'} That's ${who} breathing.`;
   const lost = seen.level === 'away' || seen.level === 'silent' || seen.level === 'waiting';
   if (big || small) { set('over', over); set('big', big); set('small', small); }
   $('words').className = big || small ? (lost ? 'on lost' : seen.level === 'breath' ? 'on low' : 'on') : '';
   set('name', who);
-  $('get-face').classList.toggle('on', !lost && seen.layers.face);
-  $('get-voice').hidden = !hasVoice;
-  $('get-voice').classList.toggle('on', seen.level !== 'silent' && seen.layers.voice);
-  $('get-breath').classList.toggle('on', !lost && seen.breath !== null);
-  $('get-pulse').classList.toggle('on', seen.heartKnown);
-  $('picture').setAttribute('aria-label', lost ? `${who}, not moving` : { face: `${who} as a line drawing`, breath: `${who}'s shoulders, breathing`, pulse: `${who}'s heartbeat` }[seen.level]);
+  $('zones').dataset.now = seen.level;
+  $('picture').setAttribute('aria-label', lost ? `${who}, not moving` : { face: `A drawing of ${who}, moving as they move`, breath: `${who}'s shoulders, breathing`, pulse: `${who}'s heartbeat` }[seen.level]);
 }
 
 export function cover({ big, small = '', button = '', note = '' }) {
   set('caller', big); set('ringsmall', small); set('answer', button); set('ringlabel', note);
-  $('answer').hidden = !button; $('ring').hidden = false;
+  $('answer').hidden = !button; $('ring').hidden = false; document.body.classList.add('covered');
 }
-export const uncover = () => { $('ring').hidden = true; };
+export const uncover = () => { $('ring').hidden = true; document.body.classList.remove('covered'); };
 export function ending(big, small, button) { set('endbig', big); set('endsmall', small); $('again').textContent = button; $('again').hidden = !button; $('end').hidden = false; if (button) $('again').focus(); }

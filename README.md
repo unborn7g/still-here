@@ -2,7 +2,7 @@
 
 A call that shows you're there when the network can't carry video.
 
-You call from a laptop. The other person opens a link on their phone. No picture is sent, only what the camera reads from you, and they see you as one living line drawing.
+You call from a laptop. The other person opens a link on their phone. No picture is sent, only what the camera reads from you, and they see you as a living drawing.
 
 | Their network | What reaches them |
 |---|---|
@@ -11,7 +11,9 @@ You call from a laptop. The other person opens a link on their phone. No picture
 | Almost nothing | Your heartbeat, and the words "still here" |
 | Nothing, or you left the camera | The drawing stops, and the phone says how long ago it last heard from you |
 
-It never fakes you. Every movement in the drawing is a reading that arrived. When readings stop, the drawing stops.
+The light follows the network. It's bright day while your face gets through, sunset when only your breathing does, and night when all that's left is your heartbeat.
+
+It never fakes you. Every movement in the drawing is a reading that arrived. When readings stop, the drawing stops. You choose the hair, skin tone, glasses and beard yourself; the camera doesn't guess them.
 
 ## Try it without a camera
 

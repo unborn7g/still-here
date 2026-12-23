@@ -3,7 +3,7 @@ import { Figure } from '../src/figure.js';
 import { BUNDLE, TALK, ackFor, unbundle } from '../src/line.js';
 import { Opening, Receiver } from '../src/receiver.js';
 import { Microphone, Speaker, canListen } from '../src/voice.js';
-import { $, cover, ending, set, show, uncover } from './screen.js';
+import { $, cover, ending, pose, set, show, uncover } from './screen.js';
 
 export function call(room) {
   let ws = null, hello = null, here = false, answered = false, over = false, tries = 0, gotAt = Date.now(), before = null;
@@ -15,8 +15,9 @@ export function call(room) {
   const say = (o) => { if (ws?.readyState === 1) ws.send(typeof o === 'string' || o instanceof Uint8Array ? o : JSON.stringify(o)); };
   const waiting = () => {
     if (answered || over || !$('end').hidden) return;
-    if (hello && here) cover({ big: hello.name, small: 'is calling. No picture is sent, only a drawing made from what their camera reads, and their voice.', button: 'Answer', note: hello.madeUp ? 'Practice call with made-up movement. Nobody is really calling.' : '' });
-    else cover({ big: 'not calling yet', small: 'Keep this page open. It will ring when they start the call.' });
+    pose(hello?.look, !!(hello && here));
+    if (hello && here) cover({ big: hello.name, small: 'is calling', button: 'Answer', note: hello.madeUp ? 'Practice call with made-up movement. Nobody is really calling.' : 'You\'ll hear them and see a drawing that moves as they do. No picture is sent.' });
+    else cover({ big: 'not calling yet', note: 'Keep this page open. It will change when they call.' });
   };
 
   function connect() {

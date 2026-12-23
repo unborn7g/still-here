@@ -6,7 +6,7 @@ import { Receiver } from '../src/receiver.js';
 import { unpack } from '../src/recording.js';
 import { Sender } from '../src/sender.js';
 import { Speaker } from '../src/voice.js';
-import { $, cover, ending, set, show, uncover } from './screen.js';
+import { $, cover, ending, pose, set, show, uncover } from './screen.js';
 
 const TOP = 30;                     // kbit/s with the slider all the way up
 const PAUSE = 'M6 4h4v16H6zM14 4h4v16h-4z', PLAY = 'M7 4l13 8-13 8z';
@@ -84,7 +84,8 @@ export async function replay(bytes) {
   connect(); weaken(); set('name', recording.name); requestAnimationFrame(frame);
   if (recording.voice) {            // sound needs a tap first
     const sound = import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null);
-    cover({ big: recording.name, small: 'A minute kept from a call. No picture was sent, only what their camera read and their voice.', button: 'Play', note: `This is a recording from ${day}. It isn't live.` });
+    pose(recording.look, true);
+    cover({ big: recording.name, small: 'one minute, kept from a call', button: 'Play', note: `This is a recording from ${day}. It isn't live. No picture was sent, only their voice and what the camera read.` });
     $('answer').onclick = async () => { uncover(); speaker = new Speaker(); const s = await sound; if (s) await speaker.load(s.OpusDecoder); play(true); };
   } else play(true);
   if (location.search.includes('test')) globalThis.stillHere = { get seen() { return phone.look(clock); }, get clock() { return clock; }, get heard() { return speaker?.heard; }, jump(ms) { while (clock < ms) { step(1000 / 60); figure.update(phone.look(clock), 1000 / 60); } }, play };

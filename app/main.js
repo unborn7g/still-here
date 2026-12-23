@@ -16,7 +16,7 @@ import files from 'pages';                          // the built pages, put in b
 const PORT = Number(process.env.STILL_HERE_PORT) || 4310, NEAR = PORT + 1, folder = process.cwd();
 const PRETEND = process.argv.includes('--practice'), IDLE = 10 * 60_000;
 const settingsAt = path.join(folder, 'still-here-settings.json');
-let settings = { name: '', look: { hair: 'short', glasses: false, beard: false }, relay: '', minutes: [] };
+let settings = { name: '', look: { hair: 'short', skin: 1, glasses: false, beard: false }, relay: '', minutes: [] };
 try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsAt, 'utf8')) }; } catch { /* first time */ }
 const save = () => fs.writeFileSync(settingsAt, JSON.stringify(settings, null, 2));
 
@@ -132,7 +132,7 @@ const tell = () => page?.send(JSON.stringify(state()));
 async function order(m) {
   if (m.do === 'setup') {
     if (typeof m.name === 'string') settings.name = m.name.trim().slice(0, 24);
-    if (m.look) settings.look = { hair: String(m.look.hair), glasses: !!m.look.glasses, beard: !!m.look.beard };
+    if (m.look) settings.look = { hair: String(m.look.hair), skin: Number(m.look.skin) || 0, glasses: !!m.look.glasses, beard: !!m.look.beard };
     if (m.key) settings.key = String(m.key).trim();
     if (typeof m.relay === 'string') settings.relay = m.relay.trim();
     save(); hello();

@@ -1,17 +1,19 @@
-// The living line drawing. It is drawn only from readings.
+// The living drawing. It is drawn only from readings.
 // RULE: no movement here comes from a clock. Same readings in, same picture out.
 // The only timed changes are fades between levels, and they finish.
+//
+// The light follows the network. Day: the face is getting through. Sunset: only breathing.
+// Night: only a heartbeat. When readings stop, the colour drains and nothing moves.
 import { COUNT, RANGE } from './points.js';
 
-export const COLOURS = { night: '#1b1440', body: '#271d5c', cream: '#fff1d6', gold: '#ffc94d', coral: '#ff6b4a', dim: '#8e86b8' };
-export const HAIR = ['curls', 'short', 'long', 'bun', 'locs', 'wrap', 'none'];
+export const COLOURS = { day: '#ffc02e', dusk: '#f4603c', night: '#1b1440', gone: '#40347f', shirt: '#2a1e68', seam: '#5546a8', ink: '#170f38', cream: '#fff1d6', gold: '#ffc02e', coral: '#ff5a3c' };
+export const SKIN = ['#6f3f2a', '#94552f', '#b97443', '#dba06b', '#f3c9a0'];
+export const HAIR = ['short', 'curls', 'locs', 'bun', 'long', 'wrap', 'none'];
 
 const TAU = Math.PI * 2;
 const mix = (a, b, k) => a + (b - a) * k;
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const rgb = (q) => (q[0] === '#' ? [1, 3, 5].map((i) => parseInt(q.slice(i, i + 2), 16)) : q.match(/\d+/g).map(Number));
 const blend = (a, b, k) => { const A = rgb(a), B = rgb(b); return `rgb(${A.map((v, i) => Math.round(mix(v, B[i], k))).join()})`; };
-
-const blendRgb = (a, b, k) => { const n = (q) => q.match(/\d+/g).map(Number), A = n(a), B = n(b); return `rgb(${A.map((v, i) => Math.round(mix(v, B[i], k))).join()})`; };
 
 // A smooth line through points.
 function trace(c, p, closed = false, start = true) {
@@ -30,16 +32,17 @@ export class Figure {
   chest = 0;                        // 0 = breathed out, 1 = breathed in
   fade = { features: 0, body: 0, heart: 0, big: 0, dim: 0 };
 
-  constructor(look = {}) { this.look = { hair: 'curls', glasses: false, beard: false, ...look }; }
+  constructor(look = {}) { this.look = { hair: 'short', skin: 1, glasses: false, beard: false, ...look }; }
 
   // seen: what the receiver says is true right now. dt: ms since the last frame, used only for fades.
   update(seen, dt) {
+    this.poster = false;
     if (seen.face) {
       this.points = seen.face;
       const f = frame(seen.face);
       const pull = this.home ? 1 - Math.exp(-dt / 4000) : 1;
-      this.home ??= { x: f.x, y: f.y, h: f.h };
-      this.home.x = mix(this.home.x, f.x, pull); this.home.y = mix(this.home.y, f.y, pull); this.home.h = mix(this.home.h, f.h, pull);
+      this.home ??= { x: f.x, y: f.y, h: f.h, brow: f.brow };
+      this.home.x = mix(this.home.x, f.x, pull); this.home.y = mix(this.home.y, f.y, pull); this.home.h = mix(this.home.h, f.h, pull); this.home.brow = mix(this.home.brow, f.brow, pull);
     }
     if (seen.breath !== null) this.chest += (seen.breath - this.chest) * (1 - Math.exp(-dt / 140));
     const lost = seen.level === 'away' || seen.level === 'silent' || seen.level === 'waiting';
@@ -59,38 +62,53 @@ export class Figure {
     this.beat = seen.beat;
   }
 
+  // Before a call: a plain shape, with no face, because nothing has been read yet.
+  pose(awake = true) {
+    this.poster = true; this.points = NEUTRAL(); this.home = null; this.chest = .3;
+    this.fade = { features: 0, body: 1, heart: 0, big: 0, dim: awake ? 0 : 1 };
+  }
+
+  // The colours of this moment. The page around the drawing uses them too.
+  scene() {
+    const { features, big, dim } = this.fade, f = ease(features), n = ease(big), d = ease(dim) * .74;
+    const out = (q) => blend(q, COLOURS.night, d), fk = Math.max(f, this.poster ? 1 : 0);
+    const sky = blend(blend(blend(COLOURS.dusk, COLOURS.day, fk), COLOURS.night, n), COLOURS.gone, ease(dim) * (1 - n) * .94), shirt = out(blend(COLOURS.shirt, COLOURS.night, n));
+    const [r, g, b] = rgb(sky);
+    return { sky, shirt, text: r * .3 + g * .59 + b * .11 > 105 ? COLOURS.ink : COLOURS.cream, out };
+  }
+
   draw(c, w, h) {
     c.clearRect(0, 0, w, h);
-    const { features, body, dim } = this.fade;
-    const S = Math.min(h * .37, w * .56);                          // face height on screen
-    this.ink = blend(COLOURS.cream, COLOURS.dim, dim);
-    this.lw = Math.max(2.5, S * .021);
+    const { features, body } = this.fade, f = ease(features), { shirt, out } = this.scene();
+    const S = Math.min(h * .4, w * .56);                           // face height on screen
+    // With no face getting through, everything about the person turns into one silhouette.
+    this.tone = (q) => blend(shirt, out(q), f);
+    this.skin = SKIN[this.look.skin] ?? SKIN[1];
+    this.shirt = shirt; this.seam = blend(shirt, out(COLOURS.seam), .3 + f * .5);
+    this.ink = this.tone(COLOURS.ink);
+    this.lw = Math.max(2, S * .019);
     c.lineCap = c.lineJoin = 'round';
     if (!this.points && body > 0) this.points = NEUTRAL();
     const head = this.points && this.place(w, h, S);
     if (head && body > 0) {
       c.save(); c.globalAlpha = ease(body);
-      const ink = this.ink, faint = blend(COLOURS.cream, COLOURS.night, .72);
-      const far = this.near > 0 ? blendRgb(ink, faint, this.near) : ink;     // the head steps back as we move in
-      this.ink = far; this.backHair(c, head); this.ink = ink;
+      this.backHair(c, head);
+      this.neck(c, head);
       this.torso(c, head, w, h);
-      this.ink = far;
       this.headShape(c, head);
-      if (features > 0) { c.globalAlpha = ease(body) * ease(features); this.ink = ink; this.features(c, head); this.ink = far; c.globalAlpha = ease(body); }
+      if (features > 0) { c.globalAlpha = ease(body) * f; this.features(c, head); c.globalAlpha = ease(body); }
       this.frontHair(c, head);
-      if (features > 0) { c.globalAlpha = ease(body) * ease(features); this.ink = ink; this.brows(c, head); this.ink = far; c.globalAlpha = ease(body); }   // raised brows go over the hair
-      if (this.look.glasses && features > 0) { c.globalAlpha = ease(body) * ease(features); this.glasses(c, head); }
+      if (features > 0) { c.globalAlpha = ease(body) * f; this.brows(c, head); if (this.look.glasses) this.glasses(c, head); }
       c.restore();
     }
-    this.heart(c, w, h, S, head);
+    this.heart(c, w, h, S, out);
   }
 
   // Turns camera points into screen points, and works out which way the head is facing.
   place(w, h, S) {
-    S *= mix(1, 1.08, ease(1 - this.fade.features));
     const base = this.home ?? frame(this.points), k = S / base.h, breath = ease(this.chest);
-    const near = this.near = ease(1 - this.fade.features);          // face gone: move in on the chest
-    const ox = w * .5, oy = h * mix(.42, .03, near);
+    const near = this.near = ease(1 - this.fade.features);          // face gone: a little more room for the chest
+    const ox = w * .5, oy = h * mix(.45, .4, near);
     const p = [];
     for (let i = 0; i < COUNT; i++) p.push([ox + (this.points[i * 2] - base.x) * k, oy + (this.points[i * 2 + 1] - base.y) * k]);
     const part = (name) => p.slice(...RANGE[name]);
@@ -101,7 +119,9 @@ export class Figure {
     const nose = part('nose')[2], turn = ((nose[0] - left[0]) / Math.max(1, right[0] - left[0]) - .5) * 2;
     // u: across the face, v: up the face, d: how far back from the face it sits
     const cos = Math.cos(lean), sin = Math.sin(lean), up = S * .5;
+    const rise = Math.min(.3, Math.max(0, (this.home?.brow ?? .5) + .2 - .8));     // keeps the hairline clear of this person's brows
     const at = (u, v, d = 0) => {
+      if (v > .5) v += rise * Math.min(1, (v - .5) / .25);
       const x = u * wide * (1 - Math.abs(turn) * .1) - d * turn * wide * .55, y = -v * up;
       return [mid[0] + x * cos - y * sin, mid[1] + x * sin + y * cos];
     };
@@ -109,223 +129,225 @@ export class Figure {
   }
 
   stroke(c, width = 1, colour = this.ink) { c.lineWidth = this.lw * width; c.strokeStyle = colour; c.stroke(); }
-  fill(c, colour = COLOURS.body) { c.fillStyle = colour; c.fill(); }
+  fill(c, colour) { c.fillStyle = colour; c.fill(); }
+  shape(c, points, colour) { c.beginPath(); trace(c, points, true); this.fill(c, colour); }
+
+  // A brush line: thin at the ends, full in the middle.
+  brush(c, p, width, colour = this.ink, from = .25, to = .25) {
+    const n = p.length, A = [], B = [];
+    p.forEach(([x, y], i) => {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = i / (n - 1);
+      const r = this.lw * width * .5 * mix(k < .5 ? from : to, 1, Math.sin(k * Math.PI)), nx = -(b[1] - a[1]) / l * r, ny = (b[0] - a[0]) / l * r;
+      A.push([x + nx, y + ny]); B.unshift([x - nx, y - ny]);
+    });
+    this.shape(c, [...A, ...B], colour);
+  }
 
   brows(c, { S, part }) {
-    for (const n of ['browA', 'browB']) { c.beginPath(); trace(c, part(n).map(([x, y]) => [x, y - S * .022])); this.stroke(c, 1.45); }
+    for (const n of ['browA', 'browB']) this.brush(c, part(n).map(([x, y]) => [x, y - S * .016]), 2.5, this.ink, .3, .75);
+  }
+
+  neck(c, H) {
+    const { S, oy, at } = H, x = mix(H.ox, H.mid[0], .8), jaw = (H.mid[0] + x) / 2, w = S * .2, y = oy + S * .86;
+    const p = [[jaw - w * 1.04, oy + S * .2], [x - w, oy + S * .52], [x - w * 1.5, y], [x + w * 1.5, y], [x + w, oy + S * .52], [jaw + w * 1.04, oy + S * .2]];
+    c.beginPath(); trace(c, p.slice(0, 3)); c.lineTo(...p[3]); trace(c, p.slice(3), false, false); c.closePath(); this.fill(c, this.tone(this.skin));
+    c.save(); c.clip();                                            // the shade under the chin
+    this.shape(c, H.o.slice(3, 16).map(([a, b]) => [a, b + S * .075]).concat([at(-.8, .3), at(.8, .3)]), this.tone(blend(this.skin, COLOURS.ink, .3))); c.restore();
   }
 
   torso(c, H, w, h) {
     const { S, breath: b, ox, oy } = H;
-    const x = mix(ox, H.mid[0], .8), neckTop = oy + S * .34;
-    const lift = b * S * .075, wide = 1 + b * .065;
-    const ny = oy + S * .68 - lift * .55, sy = oy + S * .89 - lift, side = S * .84 * wide, nw = S * .2;
-    const jaw = H.mid[0] * .5 + x * .5;
-    const L = [[jaw - nw * 1.02, neckTop], [x - nw, ny - S * .1], [x - nw * 1.35, ny], [x - S * .52 * wide, sy - S * .055], [x - side, sy + S * .15], [x - side * 1.09, sy + S * .55], [x - side * 1.13, h + 60]];
-    const R = L.map(([px, py], i) => [(i ? 2 * x : 2 * jaw) - px, py]).reverse();
-    c.beginPath(); trace(c, L); c.lineTo(R[0][0], R[0][1]); trace(c, R, false, false); c.closePath(); this.fill(c);
-    c.beginPath(); trace(c, L); trace(c, R); this.stroke(c);
-    // collar and sleeves: they move with the chest, so a breath is easy to see
-    c.beginPath();
-    trace(c, [[x - nw * 1.5, ny + S * .012], [x - nw * .95, ny + S * .13], [x, ny + S * .185], [x + nw * .95, ny + S * .13], [x + nw * 1.5, ny + S * .012]]);
-    this.stroke(c);
-    for (const s of [-1, 1]) {
-      c.beginPath(); trace(c, [[x + s * side * .78, sy + S * .47], [x + s * side * .8, sy + S * .66], [x + s * side * .8, h + 60]]); this.stroke(c);
-    }
-    this.spot = [x + S * .3 * wide * (1 - this.near * .9), sy + S * .34];
+    const x = mix(ox, H.mid[0], .8), grow = mix(1, 1.35, this.near);
+    const lift = b * S * .085 * grow, wide = 1 + b * .06 * grow;
+    const ny = oy + S * .665 - lift * .45, sy = oy + S * .88 - lift, side = S * .84 * wide, nw = S * .2;
+    const L = [[x - nw * 1.3, ny + S * .004], [x - nw * 1.62, ny + S * .006], [x - S * .5 * wide, sy - S * .075], [x - side * .92, sy + S * .06], [x - side * 1.08, sy + S * .42], [x - side * 1.16, sy + S], [x - side * 1.2, h + 80]];
+    const R = L.map(([px, py]) => [2 * x - px, py]).reverse();
+    const collar = [[x + nw * 1.3, ny + S * .004], [x + nw * .98, ny + S * .12], [x, ny + S * .178], [x - nw * .98, ny + S * .12], [x - nw * 1.3, ny + S * .004]];
+    c.beginPath(); trace(c, L); c.lineTo(...R[0]); trace(c, R, false, false); trace(c, collar, false, false); c.closePath(); this.fill(c, this.shirt);
+    // collar and sleeves move with the chest, so a breath is easy to see
+    c.beginPath(); trace(c, [[x + nw * 1.62, ny + S * .035], [x + nw * 1.1, ny + S * .165], [x, ny + S * .232], [x - nw * 1.1, ny + S * .165], [x - nw * 1.62, ny + S * .035]]); this.stroke(c, .9, this.seam);
+    for (const s of [-1, 1]) this.brush(c, [[x + s * side * .74, sy + S * .4], [x + s * side * .79, sy + S * .62], [x + s * side * .8, sy + S * .95], [x + s * side * .8, sy + S * 1.5]], 1.3, this.seam, .2, 1);
+    this.spot = [x + S * .3 * wide * (1 - this.near), sy + S * mix(.33, .24, this.near)];
   }
 
   headShape(c, H) {
-    const { at, o } = H;
+    const { at, o } = H, skin = this.tone(this.skin), shade = this.tone(blend(this.skin, COLOURS.ink, .35));
     for (const s of [-1, 1]) {       // ears tuck behind as the head turns
-      const e = [[.97, .2, .5], [1.13, .27, .6], [1.17, .08, .62], [1.08, -.13, .58], [.95, -.16, .5]].map(([u, v, d]) => at(s * u, v, d));
-      c.beginPath(); trace(c, e); this.fill(c); this.stroke(c);
+      const inside = (q) => [mix(q[0], H.mid[0], .3), mix(q[1], H.mid[1], .1)], [hi, lo] = s > 0 ? [o[3], o[5]] : [o[15], o[13]];   // rooted in the head, so no gap can open
+      this.shape(c, [inside(hi), ...[[1.12, .28, .6], [1.17, .09, .62], [1.08, -.13, .58], [.95, -.17, .5]].map(([u, v, d]) => at(s * u, v, d)), inside(lo)], skin);
+      this.brush(c, [[1.02, .17, .55], [1.09, .16, .58], [1.07, .02, .58], [1.02, -.04, .55]].map(([u, v, d]) => at(s * u, v, d)), .85, shade);
     }
     const jaw = [...o.slice(3, 16)];  // temple, down round the chin, up to the other temple
-    const crown = [[-.84, .86, .25], [-.5, 1.17, .4], [0, 1.27, .45], [.5, 1.17, .4], [.84, .86, .25]].map((q) => at(...q));
-    c.beginPath(); trace(c, [...jaw, ...crown], true); this.fill(c);
-    c.beginPath();
-    if (this.look.hair === 'none') trace(c, [...jaw, ...crown], true); else trace(c, jaw);
-    this.stroke(c);
+    const crown = [[-.86, .86, .25], [-.5, 1.17, .4], [0, 1.27, .45], [.5, 1.17, .4], [.86, .86, .25]].map((q) => at(...q));
+    this.shape(c, [...jaw, ...crown], skin);
+    c.save(); c.beginPath(); trace(c, [...jaw, ...crown], true); c.clip();
+    c.globalAlpha *= .22;             // warm cheeks
+    for (const s of [-1, 1]) { const [x, y] = at(s * .56, -.2, .08); c.beginPath(); c.ellipse(x, y, H.S * .072, H.S * .055, H.lean, 0, TAU); this.fill(c, this.tone(COLOURS.coral)); }
+    c.globalAlpha /= .22;
     if (this.look.beard) this.beard(c, H);
+    c.restore();
+  }
+
+  beard(c, H) {
+    const { o, part, S, at } = H, out = part('lipsOut'), nose = part('nose')[3], up = [mix(nose[0], out[3][0], .45), mix(nose[1], out[3][1], .45)];
+    const jaw = o.slice(4, 15).map(([x, y], i) => { const k = 1 + .05 * Math.sin((i / 10) * Math.PI); return [H.mid[0] + (x - H.mid[0]) * k, H.mid[1] + (y - H.mid[1]) * k]; });
+    const cheek = (s, u, v) => at(s * u, v, .1);
+    const left = [cheek(-1, .9, -.02), cheek(-1, .74, -.36), [out[0][0] - S * .035, out[0][1] - S * .03]], right = [[out[6][0] + S * .035, out[6][1] - S * .03], cheek(1, .74, -.36), cheek(1, .9, -.02)];
+    this.shape(c, [...jaw, ...left, [out[1][0], mix(out[1][1], up[1], .8)], up, [out[5][0], mix(out[5][1], up[1], .8)], ...right], this.ink);
+    this.shape(c, [[out[0][0] + S * .02, out[0][1]], [out[2][0], out[2][1] - S * .012], [out[4][0], out[4][1] - S * .012], [out[6][0] - S * .02, out[6][1]], [out[8][0], out[8][1] + S * .018], [out[10][0], out[10][1] + S * .018]], this.tone(this.skin));
   }
 
   features(c, H) {
-    const { part, S, turn } = H, nose = part('nose');
-    // the nose: one line down the bridge, round the tip
-    const side = turn > 0 ? 5 : 4, other = side === 5 ? 4 : 5;
-    const [bridge, , tip, base] = nose, wing = nose[side], far = nose[other];
-    void bridge; void tip;
-    c.beginPath();
-    trace(c, [[mix(far[0], base[0], .12), mix(far[1], base[1], .1)], [mix(far[0], base[0], .5), base[1] + S * .012], [base[0], base[1] + S * .02], [mix(wing[0], base[0], .5), base[1] + S * .012], [mix(wing[0], base[0], .12), mix(wing[1], base[1], .1)]]);
-    this.stroke(c);
+    const { part, S, turn } = H, nose = part('nose'), shade = this.tone(blend(this.skin, COLOURS.ink, .72));
+    // the nose: one line round the tip, with a little shade down the far side
+    const side = turn > 0 ? 5 : 4, other = side === 5 ? 4 : 5, base = nose[3], wing = nose[side], far = nose[other];
+    this.brush(c, [[mix(far[0], base[0], .02), mix(far[1], base[1], -.25)], [mix(far[0], base[0], .06), mix(far[1], base[1], .35)], [mix(far[0], base[0], .5), base[1] + S * .008], [base[0], base[1] + S * .02], [mix(wing[0], base[0], .5), base[1] + S * .008], [mix(wing[0], base[0], .06), mix(wing[1], base[1], .35)], [mix(wing[0], base[0], .02), mix(wing[1], base[1], -.25)]], 1.15, shade, .2, .2);
     for (const [n, i] of [['eyeA', 0], ['eyeB', 1]]) this.eye(c, part(n), part('iris')[i], S);
     this.mouth(c, part('lipsOut'), part('lipsIn'), S);
   }
 
   eye(c, e, iris, S) {
-    const mx = (e[0][0] + e[4][0]) / 2, my = (e[0][1] + e[4][1]) / 2;
-    e = e.map(([x, y]) => [mx + (x - mx) * 1.16, my + (y - my) * 1.16]);
+    const mx = (e[0][0] + e[4][0]) / 2, my = (e[0][1] + e[4][1]) / 2, big = 1.26;
+    e = e.map(([x, y]) => [mx + (x - mx) * big, my + (y - my) * big]);
     const [a, u1, u2, u3, b, l1, l2, l3] = e;
     const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const gap = (Math.hypot(u1[0] - l3[0], u1[1] - l3[1]) + Math.hypot(u2[0] - l2[0], u2[1] - l2[1]) + Math.hypot(u3[0] - l1[0], u3[1] - l1[1])) / 3;
     const open = Math.max(0, Math.min(1, (gap / width - .08) / .18));
-    if (open > .06) {                // open: a light eye with a dark middle, so it reads at arm's length
-      const grow = (q, k) => [q[0], q[1] - S * .02 * k * open];
-      const top = [a, grow(u1, 1), grow(u2, 1.35), grow(u3, 1), b], low = [l1, l2, l3].map((q) => grow(q, -.55));
-      c.save(); c.beginPath(); trace(c, top); trace(c, [b, ...low, a], false, false); c.closePath(); this.fill(c, this.ink); c.clip();
-      c.beginPath(); c.arc(iris[0], iris[1] - S * .004, S * .034, 0, TAU); this.fill(c, COLOURS.night); c.restore();
-      c.beginPath(); trace(c, top); this.stroke(c, 1.2);
+    if (open > .06) {
+      const grow = (q, k) => [q[0], q[1] - S * .032 * k * open];
+      const top = [a, grow(u1, 1), grow(u2, 1.35), grow(u3, 1), b], low = [l1, l2, l3].map((q) => grow(q, -.6));
+      const r = S * .043, ix = mx + (iris[0] - mx) * 1.1, iy = my + (iris[1] - my) * 1.1 - S * .006;
+      c.save(); c.beginPath(); trace(c, top); trace(c, [b, ...low, a], false, false); c.closePath(); this.fill(c, this.tone(COLOURS.cream)); c.clip();
+      c.beginPath(); c.arc(ix, iy, r, 0, TAU); this.fill(c, this.ink);
+      c.beginPath(); c.arc(ix + r * .32, iy - r * .36, r * .3, 0, TAU); this.fill(c, this.tone(COLOURS.cream)); c.restore();
+      this.brush(c, top, 1.75, this.ink, .45, .45);
     } else {
-      const m = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + S * .01];
-      c.beginPath(); trace(c, [a, m(u1, l3), m(u2, l2), m(u3, l1), b]); this.stroke(c, 1.35);
+      const m = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + S * .012];
+      this.brush(c, [a, m(u1, l3), m(u2, l2), m(u3, l1), b], 1.7, this.ink, .4, .4);
     }
   }
 
   mouth(c, out, inn, S) {
-    const [a, u1, u2, u3, u4, u5, b, l1, l2, l3, l4, l5] = inn;
-    const open = Math.hypot(u3[0] - l3[0], u3[1] - l3[1]) / S;
-    const corner = (p, q) => [mix(p[0], q[0], .6), mix(p[1], q[1], .6)];
-    const A = corner(a, out[0]), B = corner(b, out[6]);
-    if (open > .02) {
-      const top = [A, u1, u2, u3, u4, u5, B], low = [l1, l2, l3, l4, l5];
-      c.beginPath(); trace(c, [...top, ...low], true); this.fill(c, COLOURS.night);
-      c.save(); c.clip();                                          // teeth appear when the mouth is wide
-      const wide = Math.hypot(B[0] - A[0], B[1] - A[1]) / S;
-      if (wide > .3 && open > .05) {
-        c.beginPath(); trace(c, top); c.lineTo(B[0], B[1] + S * .03);
-        trace(c, [u5, u4, u3, u2, u1].map(([x, y]) => [x, y + S * .034]), false, false); c.closePath(); this.fill(c, this.ink);
-      }
-      c.restore();
-      c.beginPath(); trace(c, [...top, ...low], true); this.stroke(c);
-    } else {
-      c.beginPath(); trace(c, [A, ...[u1, u2, u3, u4, u5].map((q, i) => { const l = [l5, l4, l3, l2, l1][i]; return [(q[0] + l[0]) / 2, (q[1] + l[1]) / 2]; }), B]); this.stroke(c, 1.1);
+    const [, u1, u2, u3, u4, u5, , l1, l2, l3, l4, l5] = inn, [a, b] = [inn[0], inn[6]];
+    const open = Math.hypot(u3[0] - l3[0], u3[1] - l3[1]) / S, corner = (p, q) => [mix(p[0], q[0], .7), mix(p[1], q[1], .7)];
+    const lifted = ([x, y]) => [x, y - S * UPTURN], A = lifted(corner(a, out[0])), B = lifted(corner(b, out[6])), lip = this.tone(blend(this.skin, '#b8323c', .42)), low = this.tone(blend(this.skin, '#d8555a', .46));
+    const mid = open > .02 ? null : [u1, u2, u3, u4, u5].map((q, i) => { const l = [l5, l4, l3, l2, l1][i]; return [(q[0] + l[0]) / 2, (q[1] + l[1]) / 2]; });
+    this.shape(c, [A, ...(mid ?? [l5, l4, l3, l2, l1]), B, ...out.slice(7)], low);           // lower lip
+    this.shape(c, [A, ...out.slice(1, 6), B, ...(mid ?? [u1, u2, u3, u4, u5]).slice().reverse()], lip);
+    if (mid) { this.brush(c, [A, ...mid, B], 1.35, this.ink, .5, .5); return; }
+    const top = [A, u1, u2, u3, u4, u5, B], wide = Math.hypot(B[0] - A[0], B[1] - A[1]) / S;
+    c.save(); c.beginPath(); trace(c, [...top, l1, l2, l3, l4, l5], true); this.fill(c, this.ink); c.clip();
+    if (open > .1) { c.beginPath(); c.ellipse(l3[0], l3[1] + S * .012, wide * S * .27, S * .05, 0, 0, TAU); this.fill(c, this.tone('#e0525a')); }   // tongue
+    if (wide > .26 && open > .035) {                               // teeth appear when the mouth is wide
+      c.beginPath(); trace(c, top); c.lineTo(B[0], B[1]);
+      trace(c, [u5, u4, u3, u2, u1].map(([x, y]) => [x, y + S * Math.min(.045, open * .55)]), false, false); c.closePath(); this.fill(c, this.tone(COLOURS.cream));
     }
-    c.globalAlpha *= .6; c.beginPath();                            // a hint of the lower lip
-    trace(c, [out[8], out[9], out[10]].map(([x, y]) => [x, y + S * .008])); this.stroke(c, .7); c.globalAlpha /= .6;
+    c.restore();
   }
 
   glasses(c, H) {
-    const { part, S, at } = H, r = S * .135;
+    const { part, S, at } = H, r = S * .148;
     const mids = ['eyeA', 'eyeB'].map((n) => { const e = part(n); return [(e[0][0] + e[4][0]) / 2, (e[0][1] + e[4][1]) / 2 + S * .012]; });
     c.beginPath(); for (const [x, y] of mids) { c.moveTo(x + r, y); c.arc(x, y, r, 0, TAU); }
-    const [m, n] = mids, l = Math.hypot(n[0] - m[0], n[1] - m[1]), ux = (n[0] - m[0]) / l, uy = (n[1] - m[1]) / l;
+    const [m, n] = mids, l = Math.hypot(n[0] - m[0], n[1] - m[1]) || 1, ux = (n[0] - m[0]) / l, uy = (n[1] - m[1]) / l;
     trace(c, [[m[0] + ux * r, m[1] + uy * r], [(m[0] + n[0]) / 2, (m[1] + n[1]) / 2 - S * .02], [n[0] - ux * r, n[1] - uy * r]]);
     trace(c, [[m[0] - ux * r, m[1] - uy * r], at(-1, .2, .45)]); trace(c, [[n[0] + ux * r, n[1] + uy * r], at(1, .2, .45)]);
-    this.stroke(c, .85);
-  }
-
-  beard(c, H) {
-    const { o, part } = H, m = part('lipsOut')[9];
-    c.beginPath();
-    for (let i = 5; i < 13; i++) for (const [along, near, far] of [[.15, .1, .2], [.5, .24, .34], [.8, .1, .2]]) {
-      const x = mix(o[i][0], o[i + 1][0], along), y = mix(o[i][1], o[i + 1][1], along);
-      if (i === 5 && along < .5 || i === 12 && along > .5) continue;
-      c.moveTo(mix(x, m[0], near), mix(y, m[1], near)); c.lineTo(mix(x, m[0], far), mix(y, m[1], far));
-    }
-    this.stroke(c, .75);
+    this.stroke(c, 1.05);
   }
 
   backHair(c, H) {
     const { at } = H, hair = this.look.hair, P = (l) => l.map((q) => at(...q));
-    if (hair === 'long') {
-      c.beginPath(); trace(c, P([[-.6, 1.1, .4], [-1.12, .7, .7], [-1.3, 0, .9], [-1.36, -.7, 1], [-1.5, -1.45, 1], [-1.05, -1.75, 1], [0, -1.5, 1], [1.05, -1.75, 1], [1.5, -1.45, 1], [1.36, -.7, 1], [1.3, 0, .9], [1.12, .7, .7], [.6, 1.1, .4]]), true);
-      this.fill(c); this.stroke(c);
-    }
+    if (hair === 'long') this.shape(c, P([[-.6, 1.2, .4], [-1.16, .75, .7], [-1.3, 0, .9], [-1.34, -.7, 1], [-1.42, -1.35, 1], [-.95, -1.62, 1], [0, -1.4, 1], [.95, -1.62, 1], [1.42, -1.35, 1], [1.34, -.7, 1], [1.3, 0, .9], [1.16, .75, .7], [.6, 1.2, .4]]), this.ink);
     if (hair === 'bun') {
-      c.beginPath(); trace(c, P([[-.36, 1.38, .8], [-.4, 1.68, .9], [0, 1.9, .95], [.4, 1.68, .9], [.36, 1.38, .8], [0, 1.25, .7]]), true); this.fill(c); this.stroke(c);
-      c.beginPath(); trace(c, P([[.24, 1.5, .85], [.18, 1.7, .9], [-.06, 1.75, .9], [-.2, 1.6, .9], [-.06, 1.48, .9], [.05, 1.56, .9]])); this.stroke(c, .8);
+      this.shape(c, P([[-.44, 1.42, .8], [-.52, 1.78, .9], [-.2, 2.08, .95], [.22, 2.08, .95], [.52, 1.78, .9], [.44, 1.42, .8], [0, 1.3, .7]]), this.ink);
+      this.brush(c, P([[-.34, 1.47, .8], [0, 1.4, .75], [.34, 1.47, .8]]), 2.6, this.tone(COLOURS.coral), .8, .8);
     }
-    if (hair === 'locs') for (const s of [-1, 1]) for (const [u, v, end, out] of [[.62, 1.15, -1.2, 1.46], [.84, .95, -1.42, 1.28], [.96, .7, -1.3, 1.08]]) {
-      c.beginPath(); trace(c, P([[s * u, v, .6], [s * (out + .02), .35, .8], [s * (out + .06), -.5, .9], [s * out, end, .9]]));
-      this.stroke(c, 5.4); this.stroke(c, 3.4, COLOURS.body);
+    if (hair === 'locs') for (const s of [-1, 1]) for (const [u, v, end, out] of [[.45, 1.22, -.95, 1.62], [.6, 1.16, -1.3, 1.44], [.76, 1.04, -1.12, 1.26], [.9, .84, -1.38, 1.09]]) {
+      c.beginPath(); trace(c, P([[s * u, v, .6], [s * (out - .1), .55, .8], [s * (out + .02), -.3, .9], [s * out, end, .9]])); this.stroke(c, 5.6);
     }
     if (hair === 'curls') this.curls(c, H);
   }
 
-  curls(c, H) {                     // round curls, one line all the way over
-    const { at } = H, pts = [], n = 11;
-    for (let i = 0; i <= n; i++) {
-      const a = mix(-.3, Math.PI + .3, i / n);
-      pts.push([Math.cos(a) * 1.2, .42 + Math.sin(a) * 1.06]);
-    }
-    c.beginPath();
-    pts.forEach(([u, v], i) => {
-      if (!i) return c.moveTo(...at(u, v, .55));
-      const [pu, pv] = pts[i - 1], push = ([x, y], k) => { const l = Math.hypot(x, y - .42); return at(x + (x / l) * k, y + ((y - .42) / l) * k, .55); };
-      const wide = (a, b) => [a[0] + (a[0] - b[0]) * .22, a[1] + (a[1] - b[1]) * .22];
-      c.bezierCurveTo(...push(wide([pu, pv], [u, v]), .36), ...push(wide([u, v], [pu, pv]), .36), ...at(u, v, .55));
-    });
-    this.fill(c); this.stroke(c);
+  curls(c, H) {                     // a round cloud of curls behind the head
+    const { at } = H, n = 13, pts = [];
+    for (let i = 0; i <= n; i++) { const a = mix(-.42, Math.PI + .42, i / n); pts.push([Math.cos(a) * 1.16, .46 + Math.sin(a) * 1.0]); }
+    c.beginPath(); trace(c, pts.map(([u, v]) => at(u, v, .5)), true); this.fill(c, this.ink);
+    for (const [i, [u, v]] of pts.entries()) { const [x, y] = at(u, v, .55); c.beginPath(); c.arc(x, y, H.S * (.125 + (i % 3) * .013), 0, TAU); this.fill(c, this.ink); }
   }
 
   frontHair(c, H) {
-    const { at, o } = H, hair = this.look.hair, P = (l) => l.map((q) => at(...q));
-    const L = o[15], R = o[3];
-    if (hair === 'curls') {
-      c.beginPath(); const line = [[-.98, .42], [-.8, .8], [-.42, .9], [0, .95], [.42, .9], [.8, .8], [.98, .42]];
-      line.forEach(([u, v], i) => {
-        const q = i === 0 ? L : i === line.length - 1 ? R : at(u, v, .02);
-        if (!i) return c.moveTo(...q);
-        const [pu, pv] = line[i - 1], m = at((u + pu) / 2, (v + pv) / 2 - .13, .02);
-        c.quadraticCurveTo(m[0], m[1], q[0], q[1]);
-      });
-      this.stroke(c);
-    }
+    const { at, o } = H, hair = this.look.hair, P = (l) => l.map((q) => at(...q)), L = o[15], R = o[3];
+    const inner = this.tone(blend(COLOURS.ink, COLOURS.seam, .75));      // light catching the hair
+    if (hair === 'none') return;
     if (hair === 'short') {
-      c.beginPath(); trace(c, [L, ...P([[-1.03, .75, .3], [-.8, 1.16, .4], [-.3, 1.38, .45], [.3, 1.38, .45], [.8, 1.16, .4], [1.03, .75, .3]]), R, ...P([[.8, .72, .05], [.3, .84, 0], [-.3, .84, 0], [-.8, .72, .05]])], true);
-      this.fill(c); this.stroke(c);
-      for (const [u, v] of [[-.55, 1.02], [-.2, 1.1], [.2, 1.1], [.55, 1.02], [-.38, 1.22], [0, 1.27], [.38, 1.22], [-.78, .86], [.78, .86]]) { c.beginPath(); const s = u < 0 ? 1 : -1; trace(c, P([[u - .05, v - .035 * s, .3], [u + .05, v + .035 * s, .3]])); this.stroke(c, .8); }
+      const side = (q) => [mix(q[0], H.mid[0], .2), q[1] + H.S * .02];
+      this.shape(c, [side(o[15]), ...P([[-1.02, .3, .22], [-1.05, .7, .35], [-.86, 1.14, .42], [-.36, 1.38, .45], [.36, 1.38, .45], [.86, 1.14, .42], [1.05, .7, .35], [1.02, .3, .22]]), side(o[3]), ...P([[.86, .52, .08], [.79, .73, .04], [.4, .81, 0], [0, .83, 0], [-.4, .81, 0], [-.79, .73, .04], [-.86, .52, .08]])], this.ink);
+      return;
     }
-    if (hair === 'long' || hair === 'bun' || hair === 'locs') {
-      const top = P([[-1.05, .72, .4], [-.72, 1.2, .5], [0, 1.4, .55], [.72, 1.2, .5], [1.05, .72, .4]]);
-      const line = hair === 'long' ? P([[.86, .62, .1], [.55, .84, .02], [.12, 1.02, 0], [-.4, .9, 0], [-.8, .66, .05]]) : P([[.82, .7, .05], [.4, .93, 0], [0, .98, 0], [-.4, .93, 0], [-.82, .7, .05]]);
-      c.beginPath(); trace(c, [L, ...top, R, ...line], true); this.fill(c); this.stroke(c);
-      const strands = hair === 'locs' ? [[-.5, .88, 1.28], [0, .98, 1.4], [.5, .88, 1.28]] : hair === 'bun' ? [[-.4, .93, 1.3], [.4, .93, 1.3]] : [];
-      for (const [u, a, b] of strands) { c.beginPath(); trace(c, P([[u, a, 0], [u * .86, (a + b) / 2, .3], [u * .55, b, .5]])); this.stroke(c, .75); }
-      if (hair === 'long') { c.beginPath(); trace(c, P([[.15, .98, 0], [.2, 1.2, .3], [.12, 1.4, .5]])); this.stroke(c, .75); }
+    if (hair === 'curls') {
+      const line = [[-.98, .45], [-.76, .76], [-.4, .86], [0, .9], [.4, .86], [.76, .76], [.98, .45]];
+      this.shape(c, [L, ...P([[-1.06, .8, .4], [-.7, 1.24, .45], [0, 1.42, .5], [.7, 1.24, .45], [1.06, .8, .4]]), R, ...P(line.slice(1, -1).reverse().map((q) => [...q, .02]))], this.ink);
+      for (const [u, v] of line) { const [x, y] = at(u, v + .07, .03); c.beginPath(); c.arc(x, y, H.S * .085, 0, TAU); this.fill(c, this.ink); }
+      for (const [u, v] of [[-.5, 1.32], [.1, 1.5], [.62, 1.22], [-.95, .95], [-.14, 1.14]]) this.brush(c, P([[u - .1, v, .4], [u, v + .09, .4], [u + .1, v, .4]]), .9, inner);
+      return;
     }
     if (hair === 'wrap') {
-      c.beginPath(); trace(c, [L, ...P([[-1.16, .8, .4], [-1.02, 1.42, .55], [-.3, 1.78, .6], [.5, 1.72, .6], [1.1, 1.3, .55], [1.16, .78, .4]]), R, ...P([[.72, .72, .02], [0, .84, 0], [-.72, .72, .02]])], true); this.fill(c); this.stroke(c);
-      for (const l of [[[-.95, .62, .1], [-.2, 1.05, .1], [.9, 1.5, .5]], [[.95, .62, .1], [.35, 1.05, .1], [-.75, 1.58, .55]]]) { c.beginPath(); trace(c, P(l)); this.stroke(c, .8); }
-      c.beginPath(); trace(c, P([[.05, 1.12, 0], [-.18, 1.36, 0], [.1, 1.46, 0], [.34, 1.3, 0], [.25, 1.1, 0]]), true); this.fill(c); this.stroke(c);
+      const cloth = this.tone(COLOURS.coral), fold = this.tone('#a92a24');
+      this.shape(c, [at(-.98, .42, .1), ...P([[-1.18, .85, .4], [-1.06, 1.45, .55], [-.36, 1.82, .6], [.5, 1.76, .6], [1.12, 1.34, .55], [1.18, .8, .4]]), at(.98, .42, .1), ...P([[.72, .72, .02], [0, .84, 0], [-.72, .72, .02]])], cloth);
+      for (const l of [[[-1.0, .62, .1], [-.3, 1.0, .1], [.5, 1.4, .4], [.86, 1.55, .5]], [[-1.08, .95, .3], [-.5, 1.26, .3], [.1, 1.62, .5]], [[1.0, .62, .1], [.5, 1.0, .1], [.3, 1.14, .1]]]) this.brush(c, P(l), 1.1, fold);
+      this.shape(c, P([[.05, 1.1, 0], [-.2, 1.36, 0], [.08, 1.5, 0], [.38, 1.34, 0], [.28, 1.08, 0]]), this.tone('#ff8a5c')); this.brush(c, P([[.02, 1.18, 0], [.1, 1.3, 0], [.28, 1.4, 0]]), 1, fold);
+      return;
     }
+    const top = P([[-1.07, .72, .4], [-.74, 1.22, .5], [0, 1.42, .55], [.74, 1.22, .5], [1.07, .72, .4]]);
+    const line = hair === 'long' ? P([[.9, .5, .1], [.62, .82, .02], [.14, 1.06, 0], [-.42, .86, 0], [-.86, .5, .05]]) : P([[.82, .68, .05], [.4, .88, 0], [0, .93, 0], [-.4, .88, 0], [-.82, .68, .05]]);
+    this.shape(c, [L, ...top, R, ...line], this.ink);
+    const strands = hair === 'locs' ? [-.66, -.34, 0, .34, .66] : hair === 'bun' ? [-.5, 0, .5] : [];
+    for (const u of strands) this.brush(c, P([[u, .96 - u * u * .3, 0], [u * .8, 1.14 - u * u * .2, .3], [u * .55, 1.32, .5]]), .9, inner);
+    if (hair === 'long') this.brush(c, P([[.14, 1.08, 0], [.2, 1.24, .3], [.14, 1.4, .5]]), 1, inner);
   }
 
-  // Small on the chest during a call. When it's all that gets through, it fills the screen.
-  heart(c, w, h, S) {
-    const { heart, big, dim } = this.fade, shown = Math.max(heart, big);
+  // Small on the chest during a call. When it's all that gets through, it fills the night.
+  heart(c, w, h, S, out) {
+    const { heart, big } = this.fade, shown = Math.max(heart, big);
     if (!shown) return;
     const k = ease(big), spot = this.spot ?? [w / 2, h * .42];
-    const x = mix(spot[0], w / 2, k), y = mix(spot[1], h * .42, k), size = mix(S * mix(.058, .1, this.near ?? 0), S * .44, k);
+    const x = mix(spot[0], w / 2, k), y = mix(spot[1], h * .4, k), size = mix(S * mix(.062, .13, this.near ?? 0), S * .5, k);
     // the push of one heartbeat: quick out, slower back, then still until the next real beat
-    const t = this.beat, push = t === null || t === undefined ? 0 : t < 90 ? t / 90 : Math.max(0, 1 - (t - 90) / 330) ** 2;
-    const s = size * (1 + push * mix(.3, .15, k));
-    const known = heart > 0 ? ease(heart) : 0;
-    c.save(); c.translate(x, y); c.scale(s, s); c.globalAlpha = ease(shown);
-    c.beginPath(); c.moveTo(0, .88);
-    c.bezierCurveTo(-.22, .74, -1.04, .28, -1.02, -.32); c.bezierCurveTo(-1, -.92, -.22, -.98, 0, -.42);
-    c.bezierCurveTo(.22, -.98, 1, -.92, 1.02, -.32); c.bezierCurveTo(1.04, .28, .22, .74, 0, .88); c.closePath();
-    c.restore();
-    c.globalAlpha = ease(shown) * known * mix(1, .16 + push * .4, k);
-    this.fill(c, blend(COLOURS.coral, COLOURS.dim, dim));
-    c.globalAlpha = ease(shown);
-    this.stroke(c, mix(.5, 1.5, k), blend(COLOURS.coral, COLOURS.dim, Math.max(dim, 1 - known)));
+    const t = this.beat, none = t === null || t === undefined, push = none ? 0 : t < 90 ? t / 90 : Math.max(0, 1 - (t - 90) / 330) ** 2;
+    const known = heart > 0 ? ease(heart) : 0, coral = out(COLOURS.coral);
+    const path = (s) => {
+      c.save(); c.translate(x, y); c.scale(s, s);
+      c.beginPath(); c.moveTo(0, .88);
+      c.bezierCurveTo(-.22, .74, -1.04, .28, -1.02, -.32); c.bezierCurveTo(-1, -.92, -.22, -.98, 0, -.42);
+      c.bezierCurveTo(.22, -.98, 1, -.92, 1.02, -.32); c.bezierCurveTo(1.04, .28, .22, .74, 0, .88); c.closePath(); c.restore();
+    };
+    const wide = Math.max(k, (this.near ?? 0) * .55);
+    if (!none && t < 620 && known && wide > 0) for (const late of [0, 130]) {   // one ripple per beat that arrived, then nothing
+      const r = (t - late) / 490; if (r <= 0 || r >= 1) continue;
+      path(size * (1.1 + r * .75)); c.globalAlpha = (1 - r) ** 1.5 * .55 * wide * known; this.stroke(c, 1.6, coral);
+    }
+    path(size * (1 + push * mix(.3, .13, k)));
+    c.globalAlpha = ease(shown) * known; this.fill(c, coral);
+    if (known < 1) { c.globalAlpha = ease(shown) * (1 - known); this.stroke(c, 1.5, out('#8e86b8')); }
     c.globalAlpha = 1;
   }
 }
 
 const ease = (x) => x * x * (3 - 2 * x);
+const UPTURN = .016;                // part of the drawing style, always the same: a mouth at rest shouldn't look sad
 
 function frame(points) {            // middle and height of the face outline
   const get = (i) => [points[i * 2], points[i * 2 + 1]], top = get(0), chin = get(9), l = get(14), r = get(4);
-  return { x: (l[0] + r[0]) / 2, y: (top[1] + chin[1]) / 2, h: Math.hypot(top[0] - chin[0], top[1] - chin[1]) };
+  const high = (i) => { const q = get(i), dx = top[0] - chin[0], dy = top[1] - chin[1]; return 2 * ((q[0] - chin[0]) * dx + (q[1] - chin[1]) * dy) / (dx * dx + dy * dy || 1) - 1; };
+  const [a] = RANGE.browA, [b] = RANGE.browB;
+  return { brow: Math.max(high(a + 2), high(b + 2)), x: (l[0] + r[0]) / 2, y: (top[1] + chin[1]) / 2, h: Math.hypot(top[0] - chin[0], top[1] - chin[1]) };
 }
 
 // A plain outline for calls that start on a network too weak to have sent a face yet.
 function NEUTRAL() {
   const p = new Float32Array(COUNT * 2);
   for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU; p[i * 2] = .667 + Math.sin(a) * .145; p[i * 2 + 1] = .42 - Math.cos(a) * .18; }
+  for (const r of [RANGE.browA, RANGE.browB]) for (let i = r[0]; i < r[1]; i++) { p[i * 2] = .667; p[i * 2 + 1] = .32; }
   const [n] = RANGE.nose; p[(n + 2) * 2] = .667; p[(n + 2) * 2 + 1] = .44;
   return p;
 }
