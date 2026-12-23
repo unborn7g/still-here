@@ -4,3 +4,5 @@ dist/
 *.log
 *-log.txt
 .DS_Store
+camera-test-notes.txt
+camera-test-readings.json
