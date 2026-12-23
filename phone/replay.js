@@ -84,7 +84,7 @@ export async function replay(bytes) {
   recording = unpack(bytes);
   const day = new Date(`${recording.madeAt}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   $('label').textContent = recording.madeUp ? 'recording, made-up movement' : `recording, ${day}`;
-  $('network').addEventListener('input', weaken);
+  $('network').addEventListener('input', () => { weaken(); if (!playing && $('ring').hidden && $('end').hidden) play(true); });       // a slider that does nothing looks broken
   $('toggle').addEventListener('click', () => play(!playing));
   $('again').addEventListener('click', () => { $('end').hidden = true; connect(); play(true); });
   // Hidden behind another tab, it waits. A silent one carries on when you're back, unless you were the one who paused it.
