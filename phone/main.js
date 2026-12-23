@@ -57,11 +57,11 @@ const ago = (ms) => {
 function say(seen) {
   const who = recording.name;
   let big = '', small = '', over = '';
-  if (seen.level === 'away') { over = `Last heard from ${who}`; big = ago(seen.heardAgo); small = 'They left the camera.'; }
+  if (seen.level === 'away') { over = `Last heard from ${who}`; big = ago(seen.heardAgo); small = 'Their camera can’t see them.'; }
   else if (seen.level === 'silent') { over = `Last heard from ${who}`; big = ago(seen.heardAgo); small = 'Nothing is getting through.'; }
   else if (seen.level === 'waiting') { big = 'waiting'; small = `Nothing has arrived from ${who} yet.`; }
   else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? `That's ${who}'s heartbeat.` : 'Their heartbeat isn\'t readable right now.'; }
-  else if (seen.level === 'breath') { small = `No room for a face now. ${who} is ${seen.breath === null ? 'here' : 'breathing'}.`; }
+  else if (seen.level === 'breath') { small = seen.breath === null ? 'Not enough network for a face.' : `Not enough network for a face. That's ${who} breathing.`; }
   const lost = seen.level === 'away' || seen.level === 'silent' || seen.level === 'waiting';
   if (big || small) { set('over', over); set('big', big); set('small', small); }
   $('words').className = big || small ? (lost ? 'on lost' : seen.level === 'breath' ? 'on low' : 'on') : '';
