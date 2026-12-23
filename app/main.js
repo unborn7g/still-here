@@ -9,6 +9,7 @@ import { WebSocketServer } from 'ws';
 import { ACK, Line, TALK } from '../src/line.js';
 import { pack } from '../src/recording.js';
 import { newId } from '../src/room.js';
+import { shrink } from './picture.js';
 import { relay } from './relay.js';
 import { startPretend } from './pretend.js';
 import files from 'pages';                          // the built pages, put in by scripts/build.js
@@ -16,7 +17,7 @@ import files from 'pages';                          // the built pages, put in b
 const PORT = Number(process.env.STILL_HERE_PORT) || 4310, NEAR = PORT + 1, folder = process.cwd();
 const PRETEND = process.argv.includes('--practice'), IDLE = 10 * 60_000;
 const settingsAt = path.join(folder, 'still-here-settings.json');
-let settings = { name: '', look: { hair: 'short', skin: 1, glasses: false, beard: false }, relay: '', minutes: [] };
+let settings = { name: '', look: { hair: 'short', skin: 1, glasses: false, beard: false }, relay: '', video: true, minutes: [] };
 try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsAt, 'utf8')) }; } catch { /* first time */ }
 const save = () => fs.writeFileSync(settingsAt, JSON.stringify(settings, null, 2));
 
@@ -30,7 +31,7 @@ const base = () => hosted() || `http://127.0.0.1:${NEAR}`;
 
 let stage = 'setup', camera = null, t0 = 0, hint = '', trouble = '', detail = '', startedAt = 0, aloneSince = 0;
 let ws = null, room = '', secret = '', session = '', phone = { here: false, answered: false }, tries = 0, relayOk = false, relayProblem = '';
-let line = null, kept = [], muted = false, heartHidden = false, page = null, lastKept = null, gotAt = 0;
+let line = null, kept = [], muted = false, heartHidden = false, page = null, lastKept = null, gotAt = 0, pictureAt = 0;
 const clock = () => Date.now() - t0;
 
 function newLine() {
@@ -38,6 +39,7 @@ function newLine() {
     page?.send(bundle);                                         // the laptop shows the very same bytes the phone gets
     if (phone.answered && ws?.readyState === 1) ws.send(bundle);
   });
+  l.crowded = () => page?.send(JSON.stringify({ type: 'crowded' }));
   l.now = clock(); l.sender.heartHidden = heartHidden; l.cap = line?.cap ?? Infinity; return l;
 }
 function event(e) {
@@ -57,6 +59,10 @@ async function start() {
     event,
     status(name) { if (name === 'Running' && stage === 'starting') { stage = 'on'; } tell(); },
     hint(text) { hint = text; },
+    picture(buf, w, h, stride, format) {                // to our own window, at most 24 a second, and never in a queue
+      const now = Date.now(); if (!settings.video || !page || page.waiting() > 1e6 || now - pictureAt < 38) return;
+      const small = shrink(buf, w, h, stride, format); if (small) { pictureAt = now; page.send(small); }
+    },
     error(text, more) { stop(text, more); },
   };
   tell();
@@ -88,7 +94,8 @@ function connect() {
     if (data === 'pong') return;
     let m; try { m = JSON.parse(data); } catch { return; }
     if (m.type === 'phone') { phone.here = m.here; if (!m.here) { phone.answered = false; line.leave(); } }
-    else if (m.type === 'answer') { phone = { here: true, answered: true, since: phone.since ?? Date.now() }; line.now = clock(); line.join(); page?.send(JSON.stringify({ type: 'answered' })); }
+    else if (m.type === 'answer') { phone = { here: true, answered: true, video: false, since: phone.since ?? Date.now() }; line.now = clock(); line.join(); page?.send(JSON.stringify({ type: 'answered' })); }
+    else if (m.type === 'rtc') { if ('seeing' in m) { phone.video = !!m.seeing; if (phone.video) line.sharing = true; } page?.send(JSON.stringify(m)); if (!('seeing' in m)) return; }
     else if (m.type === 'hung') { phone.answered = false; phone.since = undefined; line.leave(); }
     tell();
   };
@@ -120,7 +127,7 @@ const linkBase = () => hosted() || `http://${lan() ?? 'localhost'}:${NEAR}`;
 function state() {
   return {
     type: 'state', stage, hint, trouble, detail, practice: PRETEND, hasKey: PRETEND || !!key(), name: settings.name, look: settings.look,
-    link: camera ? `${linkBase()}/c/${room}` : '', hosted: !!hosted(), relayOk, relayProblem, phone, muted, heartHidden,
+    link: camera ? `${linkBase()}/c/${room}` : '', hosted: !!hosted(), relayOk, relayProblem, phone, muted, heartHidden, video: settings.video && !PRETEND,
     waited: camera ? Math.round((Date.now() - startedAt) / 1000) : 0,
     net: line && phone.answered ? { level: line.level, kbps: line.speed, using: line.using, sent: line.sentBytes, late: Math.round(line.backlog()) } : null,
     cap: line && line.cap !== Infinity ? line.cap : null,
@@ -140,6 +147,8 @@ async function order(m) {
   else if (m.do === 'stop') await stop();
   else if (m.do === 'mute') muted = !!m.on;
   else if (m.do === 'hideHeart') { heartHidden = !!m.on; if (line) { line.sender.heartHidden = heartHidden; line.sender.beats = []; line.sender.hurry = true; } if (heartHidden) kept = kept.filter((e) => e.kind !== 'beat'); }
+  else if (m.do === 'video') { settings.video = !!m.on; save(); }
+  else if (m.do === 'rtc') { if ('picture' in m.message) line.sharing = !!m.message.picture; if (ws?.readyState === 1 && phone.answered) ws.send(JSON.stringify({ ...m.message, type: 'rtc' })); return; }
   else if (m.do === 'cap' && line) line.cap = m.kbps === null ? Infinity : Number(m.kbps);
   else if (m.do === 'keep') await keep();
   else if (m.do === 'forget') await forget(m.id);
@@ -165,7 +174,7 @@ let closing = null;
 server.on('upgrade', (req, socket, head) => {
   if (![`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`].includes(req.headers.origin)) return socket.destroy();
   sockets.handleUpgrade(req, socket, head, (s) => {
-    page?.close(4001); page = { send: (d) => s.readyState === 1 && s.send(d), close: (c) => s.close(c) }; const me = page; clearTimeout(closing);
+    page?.close(4001); page = { send: (d) => s.readyState === 1 && s.send(d), close: (c) => s.close(c), waiting: () => s.bufferedAmount }; const me = page; clearTimeout(closing);
     if (session) page.send(JSON.stringify({ type: 'session', session })); if (line) { line.sender.again(line.now); }
     s.on('message', (data, binary) => {
       if (binary) {                 // your voice: when it started, then the sound

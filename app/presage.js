@@ -1,4 +1,4 @@
-// The camera. Presage reads it natively at 640x480, 30 fps, and hands us numbers. No picture ever reaches our code.
+// The camera. Presage reads it natively at 640x480, 30 fps, and hands us its readings, and the picture for the video.
 import { decodeMetrics } from '@smartspectra/node-sdk/messages';
 import { SmartSpectraSDK, CameraSelection, ProcessingStatus, ValidationCode, SmartSpectraErrorCode, SmartSpectraLogLevel, breathingMetrics, cardioMetrics, faceMetrics } from '@smartspectra/node-sdk';
 import { pick } from '../src/points.js';
@@ -24,6 +24,7 @@ export function startCamera({ apiKey, t0, on }) {
   sdk.on('processingStatus', (s) => { if (!over) on.status(nameOf(ProcessingStatus, s)); });
   sdk.on('validationStatus', (code, _ts, text) => { if (over) return; const name = nameOf(ValidationCode, code); readings.hint(Date.now() - t0, name); on.hint(name === 'Ok' ? '' : text || name, name); });
   sdk.on('error', (code, message) => { if (over) return; const name = nameOf(SmartSpectraErrorCode, code); on.error(HELP[name] ?? 'Presage stopped.', safe(`${name} (${code}): ${message}`)); });
+  if (on.picture) sdk.on('videoOutput', (buf, w, h, stride, format) => { if (!over) on.picture(buf, w, h, stride, format); });
   sdk.on('metrics', (buf) => {
     if (over) return;
     let m; try { m = decodeMetrics(buf); } catch { return; }

@@ -2,11 +2,12 @@
 
 A call that shows you're there when the network can't carry video.
 
-You call from a laptop. The other person opens a link on their phone. No picture is sent, only what the camera reads from you, and they see you as a living drawing.
+You call from a laptop. The other person opens a link on their phone and sees you on video. When their network gets too weak for video, the call doesn't freeze or drop. You turn into a living drawing that moves as you do, and when the network recovers, the video comes back.
 
 | Their network | What reaches them |
 |---|---|
-| Weak | A drawing that talks, smiles, nods and blinks |
+| Good | You, on video |
+| Weak | Your voice, and a drawing that talks, smiles, nods and blinks |
 | Weaker | Your breathing |
 | Almost nothing | Your heartbeat, and the words "still here" |
 | Nothing, or you left the camera | The drawing stops, and the phone says how long ago it last heard from you |
@@ -41,10 +42,11 @@ Without a hosted relay, the link works only on the same Wi-Fi, and the phone can
 
 ## How it works
 
-1. Presage reads the webcam on the laptop, at 640x480 and 30 frames a second. This app is handed numbers, never the picture.
+1. Presage reads the webcam on the laptop, at 640x480 and 30 frames a second. It hands this app the readings, and the picture for the video.
 2. `src/readings.js` decides what to believe. A face that never moves is not a person, and a chest line is held back while you talk or shift about.
 3. `src/line.js` watches how fast the phone confirms what it got, and sends only what fits.
 4. The phone draws what arrived. The laptop draws the same packets, so you see what they see.
+5. `src/video.js` sends real video straight to the phone while it fits. The phone shows it only while pictures really arrive, and the drawing runs underneath the whole time, so the switch takes about a second.
 
 | Folder | What it does |
 |---|---|
@@ -59,9 +61,10 @@ Without a hosted relay, the link works only on the same Wi-Fi, and the phone can
 
 - The camera and microphone turn on only when you press the button. Closing the window or ending the call turns them off.
 - Presage's SDK processes the camera, and contacts Presage's servers during the call. Its optional telemetry is turned off here.
-- The other person gets face points, breathing, heartbeat times and your voice. The laptop shows which of these are being sent. You can hide the heartbeat and mute the voice.
+- While their network can carry it, the other person sees your camera picture. The video goes straight from your laptop to their phone, encrypted, and nothing stores it. You can turn it off and send only the drawing. To find each other, both devices ask Cloudflare's STUN server for their internet address, and each learns the other's.
+- The other person also gets face points, breathing, heartbeat times and your voice. The laptop shows which of these are being sent. You can hide the heartbeat and mute the voice.
 - The relay passes a call along and doesn't store it.
-- The laptop holds the last minute in memory. It's saved only if you press **Keep the last minute**. Then anyone with the link can play it, voice included, until you press **Delete**.
+- The laptop holds the last minute in memory. The last minute is your voice and readings, never video. It's saved only if you press **Keep the last minute**. Then anyone with the link can play it, voice included, until you press **Delete**.
 
 This is not a medical device. Don't use it to judge anyone's health.
 

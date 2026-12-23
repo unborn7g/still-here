@@ -1,5 +1,6 @@
 // Draws what the receiver says is true, and puts it into words.
 import { Figure } from '../src/figure.js';
+import { lineUp } from '../src/video.js';
 export const $ = (id) => document.getElementById(id);
 export const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 
@@ -33,10 +34,14 @@ export const ago = (ms) => {
   return m < 60 ? `${m} minute${m === 1 ? '' : 's'} ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
 };
 
-export function show(seen, figure, who, ms, hasVoice) {
-  figure.update(seen, ms); paint(figure);
+export function show(seen, figure, who, ms, hasVoice, video = false) {
+  figure.video = video; figure.update(seen, ms); paint(figure);
+  const cam = $('video');
+  if (cam.videoWidth) { const m = $('picture').parentElement; lineUp(cam, cam.videoWidth / cam.videoHeight, figure, { x: m.offsetLeft, y: m.offsetTop, w: W, h: H }, { w: innerWidth, h: innerHeight }); }
+  document.body.classList.toggle('video', video);
   let big = '', small = '', over = '';
-  if (seen.level === 'away') { const v = seen.layers.voice; over = `${v ? 'Last saw' : 'Last heard from'} ${who}`; big = ago(v ? seen.seenAgo : seen.heardAgo); small = v ? 'You can still hear them.' : 'Their camera can’t see them.'; }
+  if (video) { /* the real picture speaks for itself */ }
+  else if (seen.level === 'away') { const v = seen.layers.voice; over = `${v ? 'Last saw' : 'Last heard from'} ${who}`; big = ago(v ? seen.seenAgo : seen.heardAgo); small = v ? 'You can still hear them.' : 'Their camera can’t see them.'; }
   else if (seen.level === 'silent') { over = `Last heard from ${who}`; big = ago(seen.heardAgo); small = 'Nothing is getting through.'; }
   else if (seen.level === 'waiting') { big = seen.opening ? 'one moment' : 'waiting'; small = seen.opening ? `${who} is coming through.` : `Nothing has arrived from ${who} yet.`; }
   else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? `That's ${who}'s heartbeat.` : 'Their heartbeat isn\'t readable right now.'; }

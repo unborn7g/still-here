@@ -1,7 +1,7 @@
 // One call. It passes messages between the caller and one phone, and keeps none of them.
 // The same code runs on this laptop (same Wi-Fi) and on the hosted relay.
 export const ID = /^[a-z0-9]{10,24}$/;
-const BIGGEST = 8192;
+const BIGGEST = 16384;
 
 export class Room {
   caller = null; phone = null; key = null; hello = null; count = 0; since = 0;

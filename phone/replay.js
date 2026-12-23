@@ -85,7 +85,7 @@ export async function replay(bytes) {
   if (recording.voice) {            // sound needs a tap first
     const sound = import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null);
     pose(recording.look, true);
-    cover({ big: recording.name, small: 'one minute, kept from a call', button: 'Play', note: `This is a recording from ${day}. It isn't live. No picture was sent, only their voice and what the camera read.` });
+    cover({ big: recording.name, small: 'one minute, kept from a call', button: 'Play', note: `This is a recording from ${day}. It isn't live. Video is never kept, only their voice and what the camera read.` });
     $('answer').onclick = async () => { uncover(); speaker = new Speaker(); const s = await sound; if (s) await speaker.load(s.OpusDecoder); play(true); };
   } else play(true);
   if (location.search.includes('test')) globalThis.stillHere = { get seen() { return phone.look(clock); }, get clock() { return clock; }, get heard() { return speaker?.heard; }, jump(ms) { while (clock < ms) { step(1000 / 60); figure.update(phone.look(clock), 1000 / 60); } }, play };

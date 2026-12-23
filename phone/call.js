@@ -2,6 +2,7 @@
 import { Figure } from '../src/figure.js';
 import { BUNDLE, TALK, ackFor, unbundle } from '../src/line.js';
 import { Opening, Receiver } from '../src/receiver.js';
+import { VideoIn } from '../src/video.js';
 import { Microphone, Speaker, canListen } from '../src/voice.js';
 import { $, cover, ending, pose, set, show, uncover } from './screen.js';
 
@@ -13,10 +14,11 @@ export function call(room) {
   $('label').textContent = 'connecting';
 
   const say = (o) => { if (ws?.readyState === 1) ws.send(typeof o === 'string' || o instanceof Uint8Array ? o : JSON.stringify(o)); };
+  const video = new VideoIn($('video'), (m) => say({ ...m, type: 'rtc' }));
   const waiting = () => {
     if (answered || over || !$('end').hidden) return;
     pose(hello?.look, !!(hello && here));
-    if (hello && here) cover({ big: hello.name, small: 'is calling', button: 'Answer', note: hello.madeUp ? 'Practice call with made-up movement. Nobody is really calling.' : 'You\'ll hear them and see a drawing that moves as they do. No picture is sent.' });
+    if (hello && here) cover({ big: hello.name, small: 'is calling', button: 'Answer', note: hello.madeUp ? 'Practice call with made-up movement. Nobody is really calling.' : 'You\'ll see them on video. If your network gets weak, a drawing that moves as they do takes over.' });
     else cover({ big: 'not calling yet', note: 'Keep this page open. It will change when they call.' });
   };
 
@@ -54,11 +56,13 @@ export function call(room) {
       $('label').textContent = m.madeUp ? 'made-up movement' : 'live'; document.title = `${m.name} is calling`;
       if (!answered) $('end').hidden = true;             // they're calling again
       waiting();
-    } else if (m.type === 'caller') { here = m.here; waiting(); }
+    } else if (m.type === 'rtc') { if (answered) video.hear(m).catch((err) => console.warn('video', err)); }
+    else if (m.type === 'caller') { here = m.here; waiting(); }
     else if (m.type === 'bye') { if (answered) { hang(); ending('call ended', `${hello?.name ?? 'They'} ended the call.`, ''); } answered = false; hello = null; here = false; waiting(); }
   }
 
-  const hang = () => { mic?.stop(); mic = null; speaker?.hush(); $('talk').setAttribute('aria-pressed', 'false'); $('talk').textContent = 'Talk back'; };
+  const quiet = () => { mic?.stop(); mic = null; $('talk').setAttribute('aria-pressed', 'false'); $('talk').textContent = 'Talk back'; };
+  const hang = () => { video.close(); document.body.classList.remove('video'); mic?.stop(); mic = null; speaker?.hush(); $('talk').setAttribute('aria-pressed', 'false'); $('talk').textContent = 'Talk back'; };
   $('answer').onclick = async () => {
     answered = true; uncover(); phone = new Receiver(); opening = new Opening(); $('end').hidden = true;
     speaker ??= new Speaker(); speaker.ctx.resume();
@@ -70,7 +74,7 @@ export function call(room) {
   $('hang').onclick = () => { say({ type: 'hung' }); answered = false; hang(); ending('call ended', 'You ended the call.', 'Rejoin'); };
   $('again').onclick = () => { $('end').hidden = true; if (over) { over = false; connect(); } answered = false; waiting(); };
   $('talk').onclick = async () => {
-    if (mic) return hang();
+    if (mic) return quiet();
     const m = mic = new Microphone((at, piece) => {
       if (!answered || ws?.readyState !== 1 || ws.bufferedAmount > 1500) return;      // late words are dropped, not piled up
       const out = new Uint8Array(5 + piece.length); out[0] = TALK; new DataView(out.buffer).setUint32(1, at % 4294967296); out.set(piece, 5); say(out);
@@ -92,10 +96,10 @@ export function call(room) {
     if (answered && hello) {
       const now = Date.now();
       for (const h of phone.takeVoice(now)) speaker?.play(h);
-      show(opening.ease(phone.look(now), now), figure, hello.name, ms, true);
+      show(opening.ease(phone.look(now), now), figure, hello.name, ms, true, video.look());
     }
     requestAnimationFrame(frame);
   };
   connect(); waiting(); requestAnimationFrame(frame);
-  if (location.search.includes('test')) globalThis.stillHere = { get seen() { return phone.look(Date.now()); }, get heard() { return speaker?.heard ?? 0; }, get answered() { return answered; }, get packets() { return phone.packets; } };
+  if (location.search.includes('test')) globalThis.stillHere = { get seen() { return phone.look(Date.now()); }, get heard() { return speaker?.heard ?? 0; }, get answered() { return answered; }, get packets() { return phone.packets; }, get video() { return video.showing; }, get frames() { return video.times.length; } };
 }

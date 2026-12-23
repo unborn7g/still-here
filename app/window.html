@@ -12,6 +12,7 @@
 body{margin:0;height:100vh;background:var(--night);color:var(--cream);font:18px/1.45 Text,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(440px,.92fr);overflow:hidden}
 #picture{position:relative;overflow:hidden;background:var(--sky)}
 #picture canvas{position:absolute;inset:0;width:100%;height:100%}
+#real{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .8s}#picture.video #real{opacity:1}#picture #cam{inset:0 auto auto 0;transform-origin:0 0}#real::after{content:"";position:absolute;inset:0;background:linear-gradient(#170f3899,transparent 20%)}#picture.video #tag{color:var(--cream)}
 #tag{position:absolute;left:34px;top:30px;color:var(--text);margin:0;max-width:44ch;font-size:20px;line-height:1.3}
 #words{position:absolute;inset:auto 0 0;padding:90px 32px 40px;text-align:center;color:var(--cream)}
 #words p{margin:0}#words b{display:block;font:900 clamp(46px,6.500vw,96px)/.95 Display,system-ui;letter-spacing:-.03em}
@@ -45,6 +46,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #sent li{display:flex;align-items:center;gap:12px;border-radius:16px;padding:12px 14px;color:var(--dim);box-shadow:inset 0 0 0 2px var(--line);min-height:62px}
 #sent li.on{background:var(--body);color:var(--cream);box-shadow:none}
 #sent svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#s-video{grid-column:1/-1}
 #sent button{margin-left:auto;color:var(--gold);padding:6px 2px}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:none;cursor:grab}
 input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:9px;background:linear-gradient(90deg,var(--cream) var(--at,100%),var(--line) var(--at,100%))}
@@ -59,12 +61,12 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
 </style>
 </head>
 <body>
-<div id="picture"><canvas id="canvas" role="img" aria-label="The drawing they see"></canvas><p id="tag"></p><div id="words" hidden><p id="over"></p><b id="big"></b><span id="small"></span></div></div>
+<div id="picture"><canvas id="canvas" role="img" aria-label="The drawing they see"></canvas><div id="real"><canvas id="cam"></canvas></div><p id="tag"></p><div id="words" hidden><p id="over"></p><b id="big"></b><span id="small"></span></div></div>
 <main>
   <div id="bad" role="alert" hidden><p id="badtext"></p><p id="badmore" style="font-size:14px"></p></div>
   <section id="setup">
     <h1>be there when video can't</h1>
-    <p>Your voice, and a drawing that moves as you do, on their phone. They never get a picture of you.</p>
+    <p>A video call that doesn't drop. When their network gets too weak for your face, a drawing that moves as you do takes over.</p>
     <label class="field">Your name<input id="name" type="text" maxlength="24" autocomplete="off" placeholder="What they call you"></label>
     <div id="hair" role="group" aria-label="Hair"></div>
     <div id="you"><button class="chip" id="glasses">glasses</button><button class="chip" id="beard">beard</button></div>
@@ -81,6 +83,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
     <section id="share"><div id="qr" aria-hidden="true"></div><section><p id="link"></p><div class="row"><button class="quiet" id="copy">Copy link</button><button class="quiet" id="whatsapp">WhatsApp</button></div><p class="dim" id="nearby"></p></section></section>
     <section><h2 id="senthead">What leaves this laptop</h2>
       <ul id="sent">
+        <li id="s-video"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 11l6-3.500v9L15 13z"/></svg><span id="videotext">Video</span><button id="videobutton">Turn off</button></li>
         <li id="s-face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10v.1M15 10v.1M8.500 14.500c2 2.300 5 2.300 7 0"/></svg><span>76 face points</span></li>
         <li id="s-voice"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="voicetext">Voice</span><button id="mute">Mute</button></li>
         <li id="s-breath"><svg viewBox="0 0 24 24"><path d="M3 9h10a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h6"/></svg><span id="breathtext">Breathing</span></li>

@@ -29,6 +29,7 @@ function trace(c, p, closed = false, start = true) {
 export class Figure {
   points = null;                    // last face we were given
   home = null;                      // where the head usually sits, so the drawing stays centred
+  glide = 0; onFace = null; video = false;
   chest = 0;                        // 0 = breathed out, 1 = breathed in
   fade = { features: 0, body: 0, heart: 0, big: 0, dim: 0 };
 
@@ -60,6 +61,17 @@ export class Figure {
       this.fade[k] = Math.abs(d) <= step ? want[k] : this.fade[k] + Math.sign(d) * step;
     }
     this.beat = seen.beat;
+    this.glide = Math.max(0, Math.min(1, this.glide + (this.video ? dt : -dt) / 900));
+  }
+
+  middle(points) { return frame(points).x; }
+
+  // Where the face sits and how tall it is on screen.
+  settled(w, h) { return { S: Math.min(h * .4, w * .56), ox: w * .5, oy: h * mix(.45, .4, ease(1 - this.fade.features)) }; }
+  // While real video is showing, the drawing sits on the real face. When the video goes, it glides to its own place.
+  anchor(w, h) {
+    const a = this.settled(w, h), b = this.onFace, k = ease(this.glide); if (!b || !k) return a;
+    return { S: mix(a.S, b.S, k), ox: mix(a.ox, b.ox, k), oy: mix(a.oy, b.oy, k) };
   }
 
   // Before a call: a plain shape, with no face, because nothing has been read yet.
@@ -80,7 +92,7 @@ export class Figure {
   draw(c, w, h) {
     c.clearRect(0, 0, w, h);
     const { features, body } = this.fade, f = ease(features), { shirt, out } = this.scene();
-    const S = Math.min(h * .4, w * .56);                           // face height on screen
+    const { S } = this.anchor(w, h);
     // With no face getting through, everything about the person turns into one silhouette.
     this.tone = (q) => blend(shirt, out(q), f);
     this.skin = SKIN[this.look.skin] ?? SKIN[1];
@@ -108,7 +120,7 @@ export class Figure {
   place(w, h, S) {
     const base = this.home ?? frame(this.points), k = S / base.h, breath = ease(this.chest);
     const near = this.near = ease(1 - this.fade.features);          // face gone: a little more room for the chest
-    const ox = w * .5, oy = h * mix(.45, .4, near);
+    const { ox, oy } = this.anchor(w, h);
     const p = [];
     for (let i = 0; i < COUNT; i++) p.push([ox + (this.points[i * 2] - base.x) * k, oy + (this.points[i * 2 + 1] - base.y) * k]);
     const part = (name) => p.slice(...RANGE[name]);

@@ -47,6 +47,9 @@ export class Line {
   }
 
   squeeze(measured) {               // it's backing up: ask for less, and remember what didn't fit
+    if (this.sharing) {             // the video is the big one, so it goes first and the drawing gets a fresh try
+      this.sharing = false; this.squeezeAt = this.now; this.upAt = this.now; this.tried = null; this.crowded?.(); return;
+    }
     const was = this.kbps, trial = this.tried && this.now - this.upAt < 9000;       // did the last step up cause this?
     this.squeezeAt = this.now; this.easy = false; this.backlogged = true;
     this.kbps = trial ? this.tried.from : Math.max(FLOOR, Math.min(was * .8, measured * .85));

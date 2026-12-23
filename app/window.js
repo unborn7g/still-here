@@ -5,7 +5,9 @@ import { Figure, HAIR, SKIN } from '../src/figure.js';
 import { BUNDLE, TALK, unbundle } from '../src/line.js';
 import { Opening, Receiver } from '../src/receiver.js';
 import { WITH_VOICE } from '../src/sender.js';
+import { LEAST, MOST, VideoOut, lineUp } from '../src/video.js';
 import { Microphone, Speaker } from '../src/voice.js';
+import { HEAD, PICTURE } from './wire.js';
 
 const $ = (id) => document.getElementById(id);
 const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
@@ -19,9 +21,30 @@ function connect() {
     const b = new Uint8Array(data);
     if (b[0] === BUNDLE) { for (const p of unbundle(b).packets) seenBy.accept(p, Date.now()); seenBy.takeVoice(Date.now()); }
     else if (b[0] === TALK) talk(b);
+    else if (b[0] === PICTURE) camera(b);
   };
-  ws.onclose = ({ code }) => { if (me !== ws) return; mic?.stop(); mic = null; for (const id of ['setup', 'starting', 'on', 'keptbox']) $(id).hidden = true; $('bad').hidden = false;
+  ws.onclose = ({ code }) => { if (me !== ws) return; video?.close(); mic?.stop(); mic = null; for (const id of ['setup', 'starting', 'on', 'keptbox']) $(id).hidden = true; $('bad').hidden = false;
     set('badtext', code === 4001 ? 'Still Here is open in another window.' : 'The black window was closed, so the camera is off.'); set('badmore', code === 4001 ? '' : 'Start it again, then refresh this page.'); };
+}
+
+// Your camera picture, as Presage hands it over: shown here, and offered to the call as a video track.
+let video = null, writer = null, camAt = 0;
+const cam = $('cam').getContext('2d', { alpha: false });
+function camera(b) {
+  const d = new DataView(b.buffer, b.byteOffset), w = d.getUint16(2, true), h = d.getUint16(4, true);
+  const frame = new VideoFrame(b.subarray(HEAD), { format: 'I420', codedWidth: w, codedHeight: h, timestamp: Math.round(performance.now() * 1000) });
+  if (cam.canvas.width !== w || cam.canvas.height !== h) { cam.canvas.width = w; cam.canvas.height = h; }
+  cam.drawImage(frame, 0, 0); camAt = Date.now();
+  if (writer && writer.desiredSize > 0) writer.write(frame).catch(() => {}); else frame.close();
+}
+function track() {
+  if (globalThis.MediaStreamTrackGenerator) { const t = new MediaStreamTrackGenerator({ kind: 'video' }); t.contentHint = 'motion'; writer = t.writable.getWriter(); return t; }
+  return cam.canvas.captureStream(24).getVideoTracks()[0];
+}
+function openVideo() {
+  if (!s?.video || !globalThis.RTCPeerConnection) return;
+  video ??= new VideoOut(track(), (m) => send({ do: 'rtc', message: m }));
+  video.restUntil = 0; video.wait = 5000; video.open().catch((err) => console.warn('video', err));
 }
 
 // The other person talking back
@@ -35,7 +58,9 @@ function talk(b) {
 
 function heard(m) {
   if (m.type === 'session') { seenBy = new Receiver(); opening = new Opening(); figure = new Figure(s?.look ?? { hair: 'short' }); }
-  else if (m.type === 'answered') { seenBy = new Receiver(); opening = new Opening(); toast('They answered'); }
+  else if (m.type === 'answered') { seenBy = new Receiver(); opening = new Opening(); toast('They answered'); openVideo(); }
+  else if (m.type === 'rtc') video?.hear(m).catch((err) => console.warn('video', err));
+  else if (m.type === 'crowded') video?.rest();
   else if (m.type === 'oops') { toast(m.text); $('keep').disabled = false; }
   else if (m.type === 'state') { const old = s; s = m; paint(old); }
 }
@@ -75,9 +100,10 @@ $('start').onclick = async () => {
 $('stop').onclick = $('cancel').onclick = () => { mic?.stop(); mic = null; speaker?.hush(); send({ do: 'stop' }); };
 $('copy').onclick = () => copy(s.link);
 $('whatsapp').onclick = () => open(`https://wa.me/?text=${encodeURIComponent(`I'm calling you. Open this: ${s.link}`)}`, '_blank', 'noopener');
+$('videobutton').onclick = () => send({ do: 'video', on: !s.video });
 $('mute').onclick = () => send({ do: 'mute', on: !s.muted }); $('heart').onclick = () => send({ do: 'hideHeart', on: !s.heartHidden });
 $('keep').onclick = () => { $('keep').disabled = true; asked = s.lastKept ?? 'none'; send({ do: 'keep' }); };
-const STOPS = [[0, WITH_VOICE.pulse], [.24, WITH_VOICE.breath * .98], [.25, WITH_VOICE.breath], [.49, WITH_VOICE.voice * .98], [.5, WITH_VOICE.voice], [.74, WITH_VOICE.face * .98], [.75, WITH_VOICE.face], [.99, 25]];
+const STOPS = [[0, WITH_VOICE.pulse], [.19, WITH_VOICE.breath * .98], [.2, WITH_VOICE.breath], [.39, WITH_VOICE.voice * .98], [.4, WITH_VOICE.voice], [.59, WITH_VOICE.face * .98], [.6, WITH_VOICE.face], [.79, 30], [.8, LEAST], [.99, MOST]];
 $('cap').oninput = () => {
   const x = $('cap').value / 1000; $('cap').style.setProperty('--at', `${x * 100}%`); let kbps = null;
   for (let i = 1; i < STOPS.length; i++) if (x <= STOPS[i][0]) { const [a, u] = STOPS[i - 1], [b, v] = STOPS[i]; kbps = u * (v / u) ** ((x - a) / (b - a)); break; }
@@ -85,6 +111,8 @@ $('cap').oninput = () => {
 };
 
 function paint(old) {
+  if (video) { video.wanted = s.video; video.cap = s.cap ?? Infinity; video.line = s.net?.level ?? 'none'; if (s.stage !== 'on' || (!s.phone.answered && video.pc)) video.close(); else if (s.video && s.phone.answered && !video.pc) openVideo(); else video.apply(); }
+  else if (s.stage === 'on' && s.phone.answered && s.video) openVideo();
   $('setup').hidden = s.stage !== 'setup'; $('starting').hidden = s.stage !== 'starting'; $('on').hidden = s.stage !== 'on';
   $('bad').hidden = !s.trouble; set('badtext', s.trouble); set('badmore', s.detail ?? '');
   if (!old) $('name').value = s.name;
@@ -99,11 +127,12 @@ function paint(old) {
   set('who', p.answered ? 'they\'re with you' : p.here ? 'ringing' : 'send the link');
   set('hint', s.relayProblem || s.hint || (p.answered ? '' : p.here ? 'They opened the link. Waiting for them to answer.' : ''));
   set('nearby', s.hosted ? 'Opens on any phone.' : 'For now this link opens only on phones using the same Wi-Fi as this laptop.');
-  $('mute').hidden = !!micTrouble; set('voicetext', micTrouble || (s.muted ? 'Muted' : 'Voice')); set('mute', s.muted ? 'Unmute' : 'Mute'); set('heart', s.heartHidden ? 'Show' : 'Hide');
+  $('mute').hidden = !!micTrouble; set('voicetext', micTrouble || (s.muted ? 'Muted' : 'Voice')); $('s-video').hidden = s.practice; set('videotext', s.video ? (p.answered && !p.video ? 'Video, when their network can take it' : 'Video') : 'Video is off'); set('videobutton', s.video ? 'Turn off' : 'Turn on');
+  set('mute', s.muted ? 'Unmute' : 'Mute'); set('heart', s.heartHidden ? 'Show' : 'Hide');
   set('senthead', p.answered ? 'What\'s reaching them' : 'What they\'ll get');
   if (s.net) {
-    set('netword', { face: 'Their network: strong enough for your face', voice: 'Their network: voice and breathing', breath: 'Their network: only your breathing', pulse: 'Their network: only your heartbeat', none: 'Their network: almost nothing' }[s.net.level]);
-    set('rate', `${s.net.using.toFixed(s.net.using < 10 ? 1 : 0)} kbit/s`);
+    set('netword', s.phone.video ? 'Their network: strong enough for video' : { face: 'Their network: strong enough for the drawing', voice: 'Their network: voice and breathing', breath: 'Their network: only your breathing', pulse: 'Their network: only your heartbeat', none: 'Their network: almost nothing' }[s.net.level]);
+    const using = s.net.using + (video?.kbps ?? 0); set('rate', `${using.toFixed(using < 10 ? 1 : 0)} kbit/s`);
     set('caption', s.cap === null ? 'Drag to pretend their network is weaker.' : 'You\'re pretending their network is weaker. Drag right to stop.');
   }
   if ($('keep').disabled && s.lastKept && s.lastKept !== asked) { $('keep').disabled = false; toast('Kept. The link is below.'); $('keptbox').scrollIntoView({ behavior: 'smooth', block: 'end' }); }
@@ -124,11 +153,13 @@ function frame(t) {
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
   const c = canvas.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0);
   if (s) {
-    let big = '', small = '', over = '', on = { };
+    let big = '', small = '', over = '', on = { }, real = false;
     if (s.stage !== 'on') {         // a still sample while choosing: it never moves, so it can't be mistaken for you
+      if (figure.home && Math.abs(figure.home.x - SAMPLE_X) > .02) figure = new Figure(s.look);
       figure.update({ level: 'face', face: SAMPLE, breath: null, beat: null, heartKnown: false }, 1000); set('tag', s.stage === 'setup' ? 'A sample. Make it look like you.' : 'You\'ll take over this drawing in a moment.');
     } else {
-      const seen = opening.ease(seenBy.look(Date.now()), Date.now()); figure.update(seen, ms);
+      const seen = opening.ease(seenBy.look(Date.now()), Date.now()); figure.video = $('picture').classList.contains('video'); figure.update(seen, ms);
+      real = s.video && Date.now() - camAt < 800 && (s.phone.answered ? s.phone.video : s.cap === null); on.video = real && s.phone.answered;
       const lost = ['away', 'silent', 'waiting'].includes(seen.level);
       set('tag', `${s.phone.answered ? 'What they see' : 'What they\'ll see'}${s.practice ? '. Made-up movement.' : ''}`);
       if (seen.level === 'away') { over = 'Last heard from you'; big = ago(seen.heardAgo); small = 'The camera can\'t see you.'; }
@@ -136,17 +167,19 @@ function frame(t) {
       else if (seen.level === 'waiting') small = seen.opening ? 'One moment.' : 'Looking for you. Sit where the camera can see your face and chest.';
       else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? 'That\'s your heartbeat.' : 'Your heartbeat isn\'t readable right now.'; }
       else if (seen.level === 'breath') small = seen.breath === null ? 'Too weak for your face.' : 'Too weak for your face. That\'s your breathing.';
-      on = { face: !lost && seen.layers.face, voice: seen.layers.voice, breath: !lost && seen.breath !== null, pulse: seen.heartKnown };
+      on = { video: on.video, face: !lost && seen.layers.face, voice: seen.layers.voice, breath: !lost && seen.breath !== null, pulse: seen.heartKnown };
       set('breathtext', !lost && seen.breath === null && seen.layers.breath ? 'Breathing: sit still' : 'Breathing');
     }
     figure.draw(c, w, h);
+    if (cam.canvas.width > 300) lineUp(cam.canvas, cam.canvas.width / cam.canvas.height, figure, { x: 0, y: 0, w, h }, { w, h });
+    $('picture').classList.toggle('video', real); if (real) big = small = '';
     const { sky, shirt, text } = figure.scene();
     if (lit !== sky + shirt) { lit = sky + shirt; const p = $('picture').style; p.setProperty('--sky', sky); p.setProperty('--shirt', shirt); p.setProperty('--text', text); }
     $('words').hidden = !(big || small); set('over', over); set('big', big); set('small', small);
-    for (const k of ['face', 'voice', 'breath', 'pulse']) $(`s-${k}`).classList.toggle('on', !!on[k]);
+    for (const k of ['video', 'face', 'voice', 'breath', 'pulse']) $(`s-${k}`).classList.toggle('on', !!on[k]);
   }
   requestAnimationFrame(frame);
 }
-const SAMPLE = faceAt(15000).points;
+const SAMPLE = faceAt(15000).points, SAMPLE_X = new Figure().middle(SAMPLE);
 connect(); requestAnimationFrame(frame);
-if (location.search.includes('test')) globalThis.stillHere = { get state() { return s; }, get seen() { return seenBy.look(Date.now()); }, get heard() { return speaker?.heard ?? 0; } };
+if (location.search.includes('test')) globalThis.stillHere = { get video() { return video && { sending: video.sending, kbps: Math.round(video.kbps), room: video.room, fps: video.rate, limit: video.limit, high: video.high, state: video.pc?.connectionState, rest: Math.max(0, video.restUntil - Date.now()) }; }, get state() { return s; }, get seen() { return seenBy.look(Date.now()); }, get heard() { return speaker?.heard ?? 0; } };
