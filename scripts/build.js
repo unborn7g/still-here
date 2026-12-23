@@ -1,5 +1,8 @@
-// Puts the phone page together in dist/. One small page, because it has to open on a weak network too.
-// To make a page from a real kept minute instead: node scripts/build.js minute.still page.html
+// Builds everything into dist/:
+//   site/                              what phones load
+//   still-here.cjs                     the laptop app, in one file
+//   demo.html                          the made-up minute as a single page
+// To make a single page from a kept minute: node scripts/build.js minute.still page.html
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
@@ -7,17 +10,31 @@ import { build } from 'esbuild';
 import { pack } from '../src/recording.js';
 import { events, LENGTH } from '../madeup/movement.js';
 
-const root = new URL('..', import.meta.url), at = (p) => new URL(p, root);
+const root = new URL('..', import.meta.url), at = (p) => fileURLToPath(new URL(p, root));
 const [kept, out] = process.argv.slice(2);
-if (!kept) { fs.rmSync(at('dist'), { recursive: true, force: true }); fs.mkdirSync(at('dist'), { recursive: true }); }
-
-const file = kept ? fs.readFileSync(kept) : pack({ name: 'Tobi', look: { hair: 'curls' }, madeUp: true, madeAt: '2026-12-23', length: LENGTH }, events());
-const js = (await build({ entryPoints: [fileURLToPath(at('phone/main.js'))], bundle: true, minify: true, format: 'esm', write: false, target: 'es2022' })).outputFiles[0].text;
+const web = async (entry) => (await build({ entryPoints: [at(entry)], bundle: true, minify: true, format: 'esm', write: false, target: 'es2022', logLevel: 'warning' })).outputFiles[0].text.replaceAll('</script', '<\\/script');
 const font = (n) => `data:font/woff2;base64,${fs.readFileSync(at(`phone/fonts/${n}.woff2`)).toString('base64')}`;
-const page = fs.readFileSync(at('phone/index.html'), 'utf8')
-  .replace('url(fonts/display.woff2)', () => `url(${font('display')})`)
-  .replace('url(fonts/text.woff2)', () => `url(${font('text')})`)
-  .replace('<script type="module" src="main.js"></script>', () =>
-    `<script>globalThis.STILL_HERE_FILE="${Buffer.from(file).toString('base64')}"</script>\n<script type="module">${js.replaceAll('</script', '<\\/script')}</script>`);
-fs.writeFileSync(kept ? out : at('dist/index.html'), page);
-console.log(`${out ?? 'dist/index.html'}: ${(page.length / 1024).toFixed(0)} KB, ${(zlib.gzipSync(page).length / 1024).toFixed(0)} KB over the network. The minute itself is ${(file.length / 1024).toFixed(0)} KB.`);
+// With no script given, the page loads its own file instead.
+const page = (file, script, before = '') => fs.readFileSync(at(file), 'utf8')
+  .replace('url(fonts/display.woff2)', () => `url(${font('display')})`).replace('url(fonts/text.woff2)', () => `url(${font('text')})`)
+  .replace(/<script type="module" src="[^"]+"><\/script>/, (as) => script === undefined ? as : `${before}<script type="module">${script}</script>`);
+const holding = (file) => `<script>globalThis.STILL_HERE_FILE="${Buffer.from(file).toString('base64')}"</script>\n`;
+const kb = (x) => `${(x.length / 1024).toFixed(0)} KB (${(zlib.gzipSync(x).length / 1024).toFixed(0)} KB squeezed)`;
+
+const phone = await web('phone/main.js');
+if (kept) { const html = page('phone/index.html', phone, holding(fs.readFileSync(kept))); fs.writeFileSync(out, html); console.log(`${out}: ${kb(html)}`); }
+else {
+  fs.rmSync(at('dist'), { recursive: true, force: true }); fs.mkdirSync(at('dist/site'), { recursive: true });
+  const demo = Buffer.from(pack({ name: 'Tobi', look: { hair: 'curls' }, madeUp: true, madeAt: '2026-12-23', length: LENGTH }, events()));
+  const made = {
+    'index.html': page('phone/index.html', phone), 'sound.js': await web('src/sound.js'), 'demo.still': demo,
+  };
+  for (const [name, body] of Object.entries(made)) { fs.writeFileSync(at(`dist/site/${name}`), body); console.log(`dist/site/${name}: ${kb(Buffer.from(body))}`); }
+  fs.writeFileSync(at('dist/demo.html'), page('phone/index.html', phone, holding(demo)));
+  const type = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', still: 'application/octet-stream' };
+  const put = (o) => `{${Object.entries(o).map(([n, b]) => `${JSON.stringify(n)}:{type:${JSON.stringify(type[n.split('.').pop()])},body:Buffer.from(${JSON.stringify(Buffer.from(b).toString('base64'))},'base64')}`).join(',')}}`;
+  const pages = `export default {phone:${put({ 'index.html': made['index.html'], 'sound.js': made['sound.js'], 'demo.still': demo })},caller:${put({ 'index.html': page('app/window.html'), 'window.js': await web('app/window.js') })}}`;
+  await build({ entryPoints: [at('app/main.js')], bundle: true, platform: 'node', format: 'cjs', target: 'node22', outfile: at('dist/still-here.cjs'), external: ['@smartspectra/*', 'bufferutil', 'utf-8-validate'], logLevel: 'warning',
+    plugins: [{ name: 'pages', setup: (b) => { b.onResolve({ filter: /^pages$/ }, () => ({ path: 'pages', namespace: 'pages' })); b.onLoad({ filter: /.*/, namespace: 'pages' }, () => ({ contents: pages, loader: 'js' })); } }] });
+  console.log(`dist/still-here.cjs: ${kb(fs.readFileSync(at('dist/still-here.cjs')))}`);
+}

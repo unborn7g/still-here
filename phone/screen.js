@@ -1,0 +1,48 @@
+// Draws what the receiver says is true, and puts it into words.
+export const $ = (id) => document.getElementById(id);
+export const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+
+const c = $('picture').getContext('2d');
+let W = 0, H = 0, latest = null;
+export function size() {
+  const box = $('picture').getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1);
+  W = box.width; H = box.height;
+  $('picture').width = Math.round(W * d); $('picture').height = Math.round(H * d);
+  c.setTransform(d, 0, 0, d, 0, 0);
+}
+new ResizeObserver(() => { size(); if (latest) latest.draw(c, W, H); }).observe($('picture'));
+
+export const ago = (ms) => {
+  const s = Math.max(1, Math.round(ms / 1000));
+  if (s < 60) return `${s} second${s === 1 ? '' : 's'} ago`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m} minute${m === 1 ? '' : 's'} ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
+};
+
+export function show(seen, figure, who, ms, hasVoice) {
+  latest = figure;
+  figure.update(seen, ms); figure.draw(c, W, H);
+  let big = '', small = '', over = '';
+  if (seen.level === 'away') { const v = seen.layers.voice; over = `${v ? 'Last saw' : 'Last heard from'} ${who}`; big = ago(v ? seen.seenAgo : seen.heardAgo); small = v ? 'You can still hear them.' : 'Their camera can’t see them.'; }
+  else if (seen.level === 'silent') { over = `Last heard from ${who}`; big = ago(seen.heardAgo); small = 'Nothing is getting through.'; }
+  else if (seen.level === 'waiting') { big = seen.opening ? 'one moment' : 'waiting'; small = seen.opening ? `${who} is coming through.` : `Nothing has arrived from ${who} yet.`; }
+  else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? `That's ${who}'s heartbeat.` : 'Their heartbeat isn\'t readable right now.'; }
+  else if (seen.level === 'breath') small = seen.breath === null ? 'Not enough network for a face.' : `Not enough network for a face. That's ${who} breathing.`;
+  const lost = seen.level === 'away' || seen.level === 'silent' || seen.level === 'waiting';
+  if (big || small) { set('over', over); set('big', big); set('small', small); }
+  $('words').className = big || small ? (lost ? 'on lost' : seen.level === 'breath' ? 'on low' : 'on') : '';
+  set('name', who);
+  $('get-face').classList.toggle('on', !lost && seen.layers.face);
+  $('get-voice').hidden = !hasVoice;
+  $('get-voice').classList.toggle('on', seen.level !== 'silent' && seen.layers.voice);
+  $('get-breath').classList.toggle('on', !lost && seen.breath !== null);
+  $('get-pulse').classList.toggle('on', seen.heartKnown);
+  $('picture').setAttribute('aria-label', lost ? `${who}, not moving` : { face: `${who} as a line drawing`, breath: `${who}'s shoulders, breathing`, pulse: `${who}'s heartbeat` }[seen.level]);
+}
+
+export function cover({ big, small = '', button = '', note = '' }) {
+  set('caller', big); set('ringsmall', small); set('answer', button); set('ringlabel', note);
+  $('answer').hidden = !button; $('ring').hidden = false;
+}
+export const uncover = () => { $('ring').hidden = true; };
+export function ending(big, small, button) { set('endbig', big); set('endsmall', small); $('again').textContent = button; $('again').hidden = !button; $('end').hidden = false; if (button) $('again').focus(); }

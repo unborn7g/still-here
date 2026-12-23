@@ -1,0 +1,22 @@
+# The hosted relay. Runs on Cloudflare's free plan.
+name = "still-here"
+main = "relay/worker.js"
+compatibility_date = "2026-11-01"
+send_metrics = false
+
+[assets]
+directory = "dist/site"
+binding = "SITE"
+run_worker_first = true
+
+[[durable_objects.bindings]]
+name = "CALL"
+class_name = "Call"
+
+[[durable_objects.bindings]]
+name = "MINUTE"
+class_name = "Minute"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Call", "Minute"]

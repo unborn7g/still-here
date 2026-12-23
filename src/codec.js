@@ -1,11 +1,13 @@
-// How a reading becomes a few bytes. Four kinds of packet:
+// How a reading becomes a few bytes. Five kinds of packet:
 //   status  is the person there at all
 //   pulse   when each heartbeat happened
 //   breath  how far the chest has moved, 8 times a second
 //   face    76 points, sent as small changes from the frame before
+//   voice   small pieces of sound, 60 ms each, already squeezed by Opus
 import { COUNT } from './points.js';
 
-export const KIND = { status: 0, pulse: 1, breath: 2, face: 3 };
+export const KIND = { status: 0, pulse: 1, breath: 2, face: 3, voice: 4 };
+export const VOICE_STEP = 60;       // ms of sound in each piece
 export const BREATH_STEP = 125;     // ms between breath readings
 const GRID = 1200;                  // steps per picture height
 const BEAT_UNIT = 8;                // ms
@@ -68,6 +70,13 @@ export function encodeBreath({ t, values, steady }) {
   w.byte(KIND.breath); w.varint(Math.round(t));
   w.byte((steady ? 128 : 0) | values.length);
   for (const v of values) w.byte(Math.round(Math.max(0, Math.min(1, v)) * 255));
+  return w.done();
+}
+
+export function encodeVoice({ t, pieces }) {           // t is when the first piece starts
+  const w = new Writer();
+  w.byte(KIND.voice); w.varint(Math.round(t)); w.byte(pieces.length);
+  for (const p of pieces) { w.varint(p.length); for (const b of p) w.byte(b); }
   return w.done();
 }
 
@@ -156,6 +165,11 @@ export class Decoder {
         frames.push(Float32Array.from(rel, (v, i) => (v + (i % 2 ? cy : cx)) / GRID));
       }
       return { kind, t, step, frames, talking: !!(f & 64) };
+    }
+    if (kind === KIND.voice) {
+      const pieces = [];
+      for (let n = r.byte(); n > 0; n--) { const size = r.varint(); if (r.at + size > bytes.length) throw new Error('packet too short'); pieces.push(bytes.slice(r.at, r.at + size)); r.at += size; }
+      return { kind, t, pieces };
     }
     throw new Error(`unknown packet ${kind}`);
   }

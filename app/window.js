@@ -1,0 +1,134 @@
+import qrcode from 'qrcode-generator';
+import { OpusDecoder } from 'opus-decoder';
+import { faceAt } from '../madeup/movement.js';
+import { Figure, HAIR } from '../src/figure.js';
+import { BUNDLE, TALK, unbundle } from '../src/line.js';
+import { Opening, Receiver } from '../src/receiver.js';
+import { WITH_VOICE } from '../src/sender.js';
+import { Microphone, Speaker } from '../src/voice.js';
+
+const $ = (id) => document.getElementById(id);
+const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+let s = null, ws, seenBy = new Receiver(), opening = new Opening(), figure = new Figure({ hair: 'short' }), before = null, mic = null, micTrouble = '', speaker = null, theirs = null, asked = '';
+
+const send = (o) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); };
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/`); ws.binaryType = 'arraybuffer'; const me = ws;
+  ws.onmessage = ({ data }) => {
+    if (typeof data === 'string') return heard(JSON.parse(data));
+    const b = new Uint8Array(data);
+    if (b[0] === BUNDLE) { for (const p of unbundle(b).packets) seenBy.accept(p, Date.now()); seenBy.takeVoice(Date.now()); }
+    else if (b[0] === TALK) talk(b);
+  };
+  ws.onclose = ({ code }) => { if (me !== ws) return; mic?.stop(); mic = null; for (const id of ['setup', 'starting', 'on', 'keptbox']) $(id).hidden = true; $('bad').hidden = false;
+    set('badtext', code === 4001 ? 'Still Here is open in another window.' : 'The black window was closed, so the camera is off.'); set('badmore', code === 4001 ? '' : 'Start it again, then refresh this page.'); };
+}
+
+// The other person talking back
+function talk(b) {
+  if (!speaker) return;
+  const t = new DataView(b.buffer, b.byteOffset).getUint32(1), now = Date.now();
+  if (!theirs || Math.abs(t - theirs.last) > 60_000) theirs = { gap: Infinity, wait: 0 };
+  theirs.last = t; theirs.gap = Math.min(theirs.gap, now - t); theirs.wait = Math.max(now - theirs.gap - t + 60, theirs.wait * .995);
+  speaker.play({ t, pieces: [b.slice(5)], wait: t + theirs.wait - (now - theirs.gap) });
+}
+
+function heard(m) {
+  if (m.type === 'session') { seenBy = new Receiver(); opening = new Opening(); figure = new Figure(s?.look ?? { hair: 'short' }); }
+  else if (m.type === 'answered') { seenBy = new Receiver(); opening = new Opening(); toast('They answered'); }
+  else if (m.type === 'oops') { toast(m.text); $('keep').disabled = false; }
+  else if (m.type === 'state') { const old = s; s = m; paint(old); }
+}
+
+let toastTimer; function toast(text) { set('toast', text); $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3500); }
+const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast('Link copied'); } catch { toast('Select the link and press Ctrl+C'); } };
+
+for (const hair of HAIR) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = hair === 'none' ? 'no hair' : hair === 'wrap' ? 'headwrap' : hair; b.dataset.hair = hair; b.onclick = () => look({ hair }); $('hair').append(b); }
+const look = (change) => { s.look = { ...s.look, ...change }; send({ do: 'setup', look: s.look }); paint(s); };
+$('glasses').onclick = () => look({ glasses: !s.look.glasses }); $('beard').onclick = () => look({ beard: !s.look.beard });
+$('name').onchange = () => send({ do: 'setup', name: $('name').value });
+$('start').onclick = async () => {
+  if (!$('name').value.trim()) { $('name').focus(); return toast('Add your name first'); }
+  $('start').disabled = true;
+  send({ do: 'setup', name: $('name').value, ...($('key').value.trim() ? { key: $('key').value } : {}) }); $('key').value = '';
+  speaker ??= new Speaker(); if (!speaker.decoder) speaker.load(OpusDecoder);
+  if (!mic) {
+    const m = new Microphone((at, piece) => { if (ws?.readyState !== 1) return; const out = new Uint8Array(8 + piece.length); new DataView(out.buffer).setFloat64(0, at, true); out.set(piece, 8); ws.send(out); });
+    try { await m.start(); mic = m; micTrouble = ''; } catch (err) { micTrouble = err.name === 'NotAllowedError' ? 'Microphone blocked' : 'No microphone'; }
+  }
+  send({ do: 'start' }); setTimeout(() => { $('start').disabled = false; }, 1500);
+};
+$('stop').onclick = $('cancel').onclick = () => { mic?.stop(); mic = null; speaker?.hush(); send({ do: 'stop' }); };
+$('copy').onclick = () => copy(s.link);
+$('whatsapp').onclick = () => open(`https://wa.me/?text=${encodeURIComponent(`I'm calling you. Open this: ${s.link}`)}`, '_blank', 'noopener');
+$('mute').onclick = () => send({ do: 'mute', on: !s.muted }); $('heart').onclick = () => send({ do: 'hideHeart', on: !s.heartHidden });
+$('keep').onclick = () => { $('keep').disabled = true; asked = s.lastKept ?? 'none'; send({ do: 'keep' }); };
+const STOPS = [[0, WITH_VOICE.pulse], [.24, WITH_VOICE.breath * .98], [.25, WITH_VOICE.breath], [.49, WITH_VOICE.voice * .98], [.5, WITH_VOICE.voice], [.74, WITH_VOICE.face * .98], [.75, WITH_VOICE.face], [.99, 25]];
+$('cap').oninput = () => {
+  const x = $('cap').value / 1000; $('cap').style.setProperty('--at', `${x * 100}%`); let kbps = null;
+  for (let i = 1; i < STOPS.length; i++) if (x <= STOPS[i][0]) { const [a, u] = STOPS[i - 1], [b, v] = STOPS[i]; kbps = u * (v / u) ** ((x - a) / (b - a)); break; }
+  send({ do: 'cap', kbps });
+};
+
+function paint(old) {
+  $('setup').hidden = s.stage !== 'setup'; $('starting').hidden = s.stage !== 'starting'; $('on').hidden = s.stage !== 'on';
+  $('bad').hidden = !s.trouble; set('badtext', s.trouble); set('badmore', s.detail ?? '');
+  if (!old) $('name').value = s.name;
+  $('keyfield').hidden = s.hasKey; set('cost', s.practice ? 'Practice: made-up movement, no camera, no credits.' : 'Uses about 2 Presage credits a minute while the camera is on.');
+  set('start', s.practice ? 'Start practice' : 'Turn on the camera');
+  for (const b of $('hair').children) b.setAttribute('aria-pressed', b.dataset.hair === s.look.hair);
+  $('glasses').setAttribute('aria-pressed', s.look.glasses); $('beard').setAttribute('aria-pressed', s.look.beard); figure.look = { ...figure.look, ...s.look };
+  set('hint1', s.hint); if (s.stage === 'setup' && mic && old?.stage !== 'setup') { mic.stop(); mic = null; }
+  if (s.link && $('link').textContent !== s.link) { set('link', s.link); const q = qrcode(0, 'M'); q.addData(s.link); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('qr').querySelector('path').setAttribute('fill', '#1b1440'); $('qr').querySelector('rect')?.setAttribute('fill', '#fff1d6'); }
+  const p = s.phone; $('share').hidden = p.answered; $('network').hidden = !p.answered;
+  set('who', p.answered ? 'they\'re with you' : p.here ? 'ringing' : 'send the link');
+  set('hint', s.relayProblem || s.hint || (p.answered ? '' : p.here ? 'They opened the link. Waiting for them to answer.' : ''));
+  set('nearby', s.hosted ? 'Opens on any phone.' : 'For now this link opens only on phones using the same Wi-Fi as this laptop.');
+  $('mute').hidden = !!micTrouble; set('voicetext', micTrouble || (s.muted ? 'Muted' : 'Voice')); set('mute', s.muted ? 'Unmute' : 'Mute'); set('heart', s.heartHidden ? 'Show' : 'Hide');
+  set('senthead', p.answered ? 'What\'s reaching them' : 'What they\'ll get');
+  if (s.net) {
+    set('netword', { face: 'Their network: strong enough for your face', voice: 'Their network: voice and breathing', breath: 'Their network: only your breathing', pulse: 'Their network: only your heartbeat', none: 'Their network: almost nothing' }[s.net.level]);
+    set('rate', `${s.net.using.toFixed(s.net.using < 10 ? 1 : 0)} kbit/s`);
+    set('caption', s.cap === null ? 'Drag to pretend their network is weaker.' : 'You\'re pretending their network is weaker. Drag right to stop.');
+  }
+  if ($('keep').disabled && s.lastKept && s.lastKept !== asked) { $('keep').disabled = false; toast('Kept. The link is below.'); $('keptbox').scrollIntoView({ behavior: 'smooth', block: 'end' }); }
+  $('keptbox').hidden = !s.minutes.length || s.stage === 'starting';
+  set('keptnote', 'Anyone with a link can play that minute until you delete it.');
+  const ids = s.minutes.map((m) => m.id).join(); if ($('kept').dataset.ids !== ids) { $('kept').dataset.ids = ids; $('kept').replaceChildren(...s.minutes.map((m) => {
+    const li = document.createElement('li'), when = document.createElement('span'), a = document.createElement('a'), c = document.createElement('button'), d = document.createElement('button');
+    when.textContent = new Date(m.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); a.href = m.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Play'; c.textContent = 'Copy link'; c.onclick = () => copy(m.link);
+    d.textContent = 'Delete'; d.onclick = () => { if (d.textContent === 'Delete') { d.textContent = 'Delete for good?'; setTimeout(() => { d.textContent = 'Delete'; }, 4000); } else send({ do: 'forget', id: m.id }); };
+    li.append(when, a, c, d); return li; })); }
+}
+
+const ago = (ms) => { const n = Math.max(1, Math.round(ms / 1000)); return n < 60 ? `${n} second${n === 1 ? '' : 's'} ago` : `${Math.floor(n / 60)} min ago`; };
+function frame(t) {
+  const ms = Math.min(100, t - (before ?? t)); before = t;
+  const canvas = $('canvas'), d = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
+  const c = canvas.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0);
+  if (s) {
+    let big = '', small = '', over = '', on = { };
+    if (s.stage !== 'on') {         // a still sample while choosing: it never moves, so it can't be mistaken for you
+      figure.update({ level: 'face', face: SAMPLE, breath: null, beat: null, heartKnown: false }, 1000); set('tag', s.stage === 'setup' ? 'Pick how you look. This is a sample, not you yet.' : 'You\'ll take over this drawing in a moment.');
+    } else {
+      const seen = opening.ease(seenBy.look(Date.now()), Date.now()); figure.update(seen, ms);
+      const lost = ['away', 'silent', 'waiting'].includes(seen.level);
+      set('tag', `${s.phone.answered ? 'What they see' : 'What they\'ll see'}${s.practice ? '. Made-up movement.' : ''}`);
+      if (seen.level === 'away') { over = 'Last heard from you'; big = ago(seen.heardAgo); small = 'The camera can\'t see you.'; }
+      else if (seen.level === 'silent') { over = 'Last heard from you'; big = ago(seen.heardAgo); small = 'Nothing is being read.'; }
+      else if (seen.level === 'waiting') small = seen.opening ? 'One moment.' : 'Looking for you. Sit where the camera can see your face and chest.';
+      else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? 'That\'s your heartbeat.' : 'Your heartbeat isn\'t readable right now.'; }
+      else if (seen.level === 'breath') small = seen.breath === null ? 'Not enough network for your face.' : 'Not enough network for your face. That\'s your breathing.';
+      on = { face: !lost && seen.layers.face, voice: seen.layers.voice, breath: !lost && seen.breath !== null, pulse: seen.heartKnown };
+      set('breathtext', !lost && seen.breath === null && seen.layers.breath ? 'Breathing, once you\'re still' : 'Breathing');
+    }
+    figure.draw(c, w, h);
+    $('words').hidden = !(big || small); set('over', over); set('big', big); set('small', small);
+    for (const k of ['face', 'voice', 'breath', 'pulse']) $(`s-${k}`).classList.toggle('on', !!on[k]);
+  }
+  requestAnimationFrame(frame);
+}
+const SAMPLE = faceAt(16500).points;
+connect(); requestAnimationFrame(frame);
+if (location.search.includes('test')) globalThis.stillHere = { get state() { return s; }, get seen() { return seenBy.look(Date.now()); }, get heard() { return speaker?.heard ?? 0; } };

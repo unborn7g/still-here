@@ -1,0 +1,107 @@
+// The caller's end of the line. It packs readings together, sends them, and works out from the phone's
+// answers how much the phone's network can take. No speed test: it watches how long real packets wait.
+import { Sender } from './sender.js';
+
+export const BUNDLE = 1, ACK = 2, TALK = 3;       // first byte of every message
+const EXTRA = 80;                                 // bytes the internet adds to every message, about
+const FLOOR = 0.31;                               // kbit/s
+
+export class Line {
+  kbps = FLOOR; cap = Infinity; joined = false;
+  pending = []; flying = []; acked = []; seq = 0; flushedAt = -Infinity;
+  base = Infinity; queue = 0; upAt = -Infinity; squeezeAt = -Infinity; failed = new Map(); easy = true; backlogged = false; tried = null; sentBytes = 0; recent = [];
+
+  constructor(transmit) {
+    this.transmit = transmit;
+    this.sender = new Sender((bytes, layer) => this.pending.push({ bytes, layer, at: this.now }),
+      (layers) => { this.pending = this.pending.filter((p) => !layers.includes(p.layer)); }, () => this.backlog());
+    this.sender.useVoice(true);
+    this.now = 0;
+  }
+
+  take(e) { this.sender.take(e); }
+  backlog() { return this.joined && this.flying.length ? Math.max(this.queue, this.now - this.flying[0].at - this.rest) : 0; }
+  get rest() { return this.base === Infinity ? 600 : this.base; }        // how long a packet takes when nothing is in the way
+  get proven() { return this.acked.reduce((s, a) => s + a.size, 0) * .8; }      // bytes this line really carried in 2 s
+  get speed() { return Math.min(this.kbps, this.cap); }
+  get level() { const s = this.sender; return s.carries('face') ? 'face' : s.carries('voice') ? 'voice' : s.carries('breath') ? 'breath' : s.carries('pulse') ? 'pulse' : 'none'; }
+
+  join() {                          // the phone opened the line, or came back to it
+    this.joined = true; this.flying = []; this.acked = []; this.pending = [];
+    this.queue = 0; this.base = Infinity; this.failed.clear(); this.easy = true; this.upAt = this.now; this.tried = null;
+    this.kbps = this.sender.needs.breath * 1.05;     // start small, climb fast
+    this.sender.setNetwork(this.speed); this.sender.again(this.now);
+  }
+  leave() { this.joined = false; this.flying = []; this.queue = 0; }
+
+  ack(seq) {
+    const i = this.flying.findIndex((f) => f.seq === seq); if (i < 0) return;
+    const silent = this.now - (this.acked.at(-1)?.at ?? this.now);
+    const got = this.flying.splice(0, i + 1), sent = got.at(-1).at, took = this.now - sent;
+    if (silent > 5500 && this.backlogged) { this.backlogged = false; return this.join(); }      // the network was gone, and it's back
+    this.base = Math.min(this.base + 2, took); this.queue = took - this.base;
+    for (const g of got) this.acked.push({ at: this.now, size: g.size });
+    if (this.queue > 700 && sent > this.squeezeAt) this.squeeze((this.acked.reduce((s, a) => s + (this.now - a.at < 2500 ? a.size : 0), 0) * 8) / 2500);
+    this.acked = this.acked.filter((a) => this.now - a.at < 2500);
+    if (!this.flying.length) this.backlogged = false;
+  }
+
+  squeeze(measured) {               // it's backing up: ask for less, and remember what didn't fit
+    const was = this.kbps, trial = this.tried && this.now - this.upAt < 9000;       // did the last step up cause this?
+    this.squeezeAt = this.now; this.easy = false; this.backlogged = true;
+    this.kbps = trial ? this.tried.from : Math.max(FLOOR, Math.min(was * .8, measured * .85));
+    const least = trial ? this.tried.need : this.kbps; this.tried = null;
+    for (const n of Object.values(this.sender.needs)) if (n >= least && n <= was) {
+      const wait = Math.min((this.failed.get(n)?.wait ?? 6000) * 2, 90000);
+      this.failed.set(n, { wait, until: this.now + wait });
+    }
+  }
+
+  tick(now) {
+    this.now = now;
+    if (this.joined) {
+      const oldest = this.flying[0], stuck = this.backlog();
+      if (stuck > (now - this.upAt < 4000 ? 800 : 1500) && (oldest.at > this.squeezeAt || now - this.squeezeAt > 3000)) this.squeeze((this.acked.reduce((s, a) => s + (now - a.at < 2500 ? a.size : 0), 0) * 8) / 2500);
+      const fine = this.queue < 300 && stuck < 300 && this.acked.length && this.acked.at(-1).at > this.upAt;
+      if (fine && now - Math.max(this.upAt, this.squeezeAt) > (this.easy && this.base < 1100 ? 450 : 2500)) {
+        const next = Object.values(this.sender.needs).sort((a, b) => a - b).find((n) => n > this.kbps);
+        if (next && now > (this.failed.get(next)?.until ?? 0)) { this.tried = { from: this.kbps, need: next }; this.kbps = next * 1.05; this.upAt = now; }
+      }
+      this.sender.setNetwork(this.speed);
+    } else this.sender.setNetwork(this.cap);
+    const every = this.sender.carries('voice') ? 190 : this.sender.carries('breath') ? 900 : 0;
+    if (!this.pending.length || (now - this.flushedAt < every && !this.pending.some((p) => p.layer === 'status'))) return;
+    // Never pour into a blocked pipe: whatever we add now would arrive late and be a lie by then.
+    const trying = now - this.upAt < 2500 && this.flying.reduce((s, f) => s + f.size, 0) > Math.max(900, this.proven);
+    if (this.joined && this.flying.length && (this.backlog() > 1200 || trying)) {
+      if (this.pending.some((p) => p.layer === 'face')) this.sender.face.forget();
+      const pulses = this.pending.filter((p) => p.layer === 'pulse').slice(-1);
+      this.pending = [...this.pending.filter((p) => p.layer === 'status').slice(-1), ...pulses];
+      return;
+    }
+    this.flush();
+  }
+
+  flush() {
+    this.flushedAt = this.now; this.seq = (this.seq + 1) & 65535;
+    const out = [BUNDLE, this.seq >> 8, this.seq & 255];
+    for (const { bytes } of this.pending) { if (bytes.length > 127) out.push((bytes.length & 127) | 128, bytes.length >> 7); else out.push(bytes.length); for (const b of bytes) out.push(b); }
+    this.pending = [];
+    const message = Uint8Array.from(out), size = message.length + EXTRA;
+    if (this.joined) { this.flying.push({ seq: this.seq, at: this.now, size }); this.sentBytes += size; this.recent.push({ at: this.now, size }); }
+    this.recent = this.recent.filter((r) => this.now - r.at < 4000);
+    this.transmit(message);
+  }
+  get using() { return (this.recent.filter((r) => this.now - r.at < 4000).reduce((s, r) => s + r.size, 0) * 8) / 4000; }
+}
+
+export function unbundle(message) {                // back into packets on the phone
+  const packets = []; let at = 3;
+  while (at < message.length) {
+    let n = message[at++]; if (n & 128) n = (n & 127) | (message[at++] << 7);
+    if (at + n > message.length) break;
+    packets.push(message.subarray(at, at + n)); at += n;
+  }
+  return { seq: (message[1] << 8) | message[2], packets };
+}
+export const ackFor = (seq) => Uint8Array.of(ACK, seq >> 8, seq & 255);

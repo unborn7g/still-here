@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Line, ackFor, unbundle } from '../src/line.js';
+import { Receiver } from '../src/receiver.js';
+import { pack, unpack } from '../src/recording.js';
+import { events } from '../madeup/movement.js';
+
+const MADE = events();
+const speech = []; for (let t = 1000; t < 60000; t += 60) if (t % 9000 < 6000) speech.push({ kind: 'voice', t, piece: Uint8Array.from({ length: 58 }, (_, i) => (i * 7 + t) & 255) });
+const ALL = [...MADE, ...speech].sort((a, b) => a.t - b.t);
+
+// A phone at the end of a real pipe: one direction at `speed(t)` kbit/s, everything in order, like the internet's TCP.
+function call(speed, { from = 0, to = 60000, each } = {}) {
+  const pipe = [], back = [], phone = new Receiver(); let i = 0, ackAt = -Infinity, owed = null;
+  const line = new Line((m) => pipe.push({ m, left: (m.length + 80) * 8 }));
+  line.now = 0; line.join();
+  for (let now = 0; now < to; now += 10) {
+    while (i < ALL.length && ALL[i].t <= now) line.take(ALL[i++]);
+    line.tick(now);
+    let bits = speed(now) * 10;
+    while (pipe.length && bits > 0) {
+      const p = pipe[0], used = Math.min(bits, p.left); p.left -= used; bits -= used; if (p.left > 0) break;
+      pipe.shift(); const { seq, packets } = unbundle(p.m);
+      for (const q of packets) phone.accept(q, now + 150); owed = seq;
+    }
+    if (owed !== null && now - ackAt > 240) { back.push({ at: now + 300, seq: owed }); owed = null; ackAt = now; }
+    while (back.length && back[0].at <= now) line.ack(back.shift().seq);
+    if (now >= from) each?.({ now, line, phone, seen: phone.look(now + 150), waiting: pipe.reduce((s, p) => s + p.left, 0) / Math.max(.01, speed(now)) });
+  }
+  return { line, phone };
+}
+const share = (speed, from, ok) => { let n = 0, yes = 0; call(speed, { from, each: (x) => { n++; yes += ok(x) ? 1 : 0; } }); return yes / n; };
+
+test('a call finds the right level for the network by itself', () => {
+  assert.ok(share(() => 40, 8000, (x) => x.seen.level === 'face' || x.seen.level === 'away' || x.seen.level === 'silent') > .98);
+  assert.ok(share(() => 6, 20000, (x) => x.line.level === 'breath') > .7, 'at 6 kbit/s it should mostly settle on breathing');
+  assert.ok(share(() => .8, 25000, (x) => x.line.level === 'pulse') > .7, 'at 0.8 kbit/s it should mostly settle on the heartbeat');
+});
+test('what the phone shows stays close to live, even on a bad network', () => {
+  for (const [kbps, limit] of [[40, 400], [12, 2600], [3, 4000]]) {
+    const late = []; call(() => kbps, { from: 15000, each: (x) => late.push(x.waiting) });
+    late.sort((a, b) => a - b); assert.ok(late[Math.floor(late.length * .95)] < limit, `${kbps} kbit/s: ${late[Math.floor(late.length * .95)]} ms waiting`);
+  }
+});
+test('a call recovers after the network disappears for 10 seconds', () => {
+  let level = [], lied = 0;
+  call((t) => (t > 20000 && t < 30000 ? 0 : 40), { each: (x) => { if (x.now > 26000 && x.now < 30000 && x.seen.level !== 'silent') lied++; if (x.now > 40000 && x.now < 43000) level.push(x.seen.level); } });
+  assert.equal(lied, 0);
+  assert.ok(level.every((l) => l === 'face'), `after: ${[...new Set(level)]}`);
+});
+test('voice arrives whole and in order', () => {
+  const heard = []; call(() => 60, { each: (x) => { for (const h of x.phone.takeVoice(x.now + 150)) h.pieces.forEach((p, i) => heard.push([h.t + i * 60, p])); } });
+  assert.ok(heard.length > speech.length * .97, `${heard.length} of ${speech.length}`);
+  for (const [t, p] of heard) assert.deepEqual([...p], [...speech.find((s) => Math.abs(s.t - t) < 2).piece]);
+});
+test('a kept minute keeps the voice too', () => {
+  const file = pack({ name: 'Tobi', look: {}, madeUp: true, madeAt: '2026-12-23', length: 60000 }, ALL), back = unpack(file);
+  assert.equal(back.voice, true); assert.equal(back.madeUp, true);
+  const v = back.events.filter((e) => e.kind === 'voice'); assert.equal(v.length, speech.length);
+  assert.deepEqual([...v[100].piece], [...speech[100].piece]);
+  console.log(`   one minute with voice: ${(file.length / 1024).toFixed(0)} KB`);
+});

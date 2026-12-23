@@ -78,6 +78,7 @@ export class Figure {
       this.headShape(c, head);
       if (features > 0) { c.globalAlpha = ease(body) * ease(features); this.ink = ink; this.features(c, head); this.ink = far; c.globalAlpha = ease(body); }
       this.frontHair(c, head);
+      if (features > 0) { c.globalAlpha = ease(body) * ease(features); this.ink = ink; this.brows(c, head); this.ink = far; c.globalAlpha = ease(body); }   // raised brows go over the hair
       if (this.look.glasses && features > 0) { c.globalAlpha = ease(body) * ease(features); this.glasses(c, head); }
       c.restore();
     }
@@ -109,6 +110,10 @@ export class Figure {
 
   stroke(c, width = 1, colour = this.ink) { c.lineWidth = this.lw * width; c.strokeStyle = colour; c.stroke(); }
   fill(c, colour = COLOURS.body) { c.fillStyle = colour; c.fill(); }
+
+  brows(c, { S, part }) {
+    for (const n of ['browA', 'browB']) { c.beginPath(); trace(c, part(n).map(([x, y]) => [x, y - S * .022])); this.stroke(c, 1.45); }
+  }
 
   torso(c, H, w, h) {
     const { S, breath: b, ox, oy } = H;
@@ -147,7 +152,6 @@ export class Figure {
 
   features(c, H) {
     const { part, S, turn } = H, nose = part('nose');
-    for (const n of ['browA', 'browB']) { c.beginPath(); trace(c, part(n).map(([x, y]) => [x, y - S * .022])); this.stroke(c, 1.45); }
     // the nose: one line down the bridge, round the tip
     const side = turn > 0 ? 5 : 4, other = side === 5 ? 4 : 5;
     const [bridge, , tip, base] = nose, wing = nose[side], far = nose[other];

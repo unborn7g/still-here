@@ -1,12 +1,13 @@
 // Runs on the caller's side. It takes readings in and decides what fits through the network.
-// The order never changes: "I'm here" first, then heartbeat, then breath, then the face.
-import { FaceEncoder, encodeBreath, encodePulse, encodeStatus } from './codec.js';
+// The order never changes: "I'm here" first, then heartbeat, then breath, then voice, then the face.
+import { FaceEncoder, VOICE_STEP, encodeBreath, encodePulse, encodeStatus, encodeVoice } from './codec.js';
 
 export const OVERHEAD = 46;         // bytes the internet itself adds to every packet, about
 export const NEEDS = { pulse: 0.15, breath: 0.9, face: 6, smoothFace: 13 };   // kbit/s
+export const WITH_VOICE = { pulse: 0.3, breath: 1.5, voice: 10, face: 14, smoothFace: 20 };
 
 export class Sender {
-  kbps = Infinity;
+  kbps = Infinity; needs = NEEDS; pieces = []; pieceAt = null;
   face = new FaceEncoder();
   frames = []; breaths = []; beats = [];
   present = null; heartHidden = false; talking = false; steady = false;
@@ -19,14 +20,17 @@ export class Sender {
   setNetwork(kbps) {
     const had = this.carries('face'), hadBreath = this.carries('breath');
     this.kbps = kbps;
+    if (!this.carries('voice')) this.pieces = [];
     if (had && !this.carries('face')) { this.frames = []; this.face.forget(); this.drop(['face']); }
     if (hadBreath && !this.carries('breath')) { this.breaths = []; this.drop(['breath', 'pulse']); this.hurry = true; }
   }
-  carries(layer) { return this.kbps >= NEEDS[layer]; }
-  get smooth() { return this.kbps >= NEEDS.smoothFace; }
+  carries(layer) { return this.kbps >= (this.needs[layer] ?? Infinity); }
+  useVoice(on) { this.needs = on ? WITH_VOICE : NEEDS; }
+  get smooth() { return this.carries('smoothFace'); }
 
   take(e) {
     if (e.kind === 'status') return this.status(e);
+    if (e.kind === 'voice') return this.takeVoice(e);            // you can be heard from outside the picture
     if (!this.present) return;       // nobody there: nothing to send, whatever the camera says
     if (e.kind === 'face') this.takeFace(e);
     else if (e.kind === 'breath') this.takeBreath(e);
@@ -44,8 +48,23 @@ export class Sender {
       this.face.forget();
       this.drop(['face', 'breath', 'pulse']);
     }
-    if (this.kbps >= NEEDS.pulse) this.send(encodeStatus({ t, present, heartHidden: this.heartHidden }), 'status');
+    if (this.carries('pulse')) this.send(encodeStatus({ t, present, heartHidden: this.heartHidden }), 'status');
   }
+
+  // Someone just opened the call: start from scratch so they aren't waiting for changes to a face they never got.
+  again(t) {
+    this.frames = []; this.face.forget(); this.pieces = []; this.breaths = []; this.pulseAt = t;
+    if (this.present !== null && this.carries('pulse')) this.send(encodeStatus({ t, present: this.present, heartHidden: this.heartHidden }), 'status');
+  }
+
+  takeVoice({ t, piece }) {
+    if (!this.carries('voice') || this.backlog() > 900) { this.pieces = []; return; }
+    if (this.pieces.length && Math.abs(t - this.pieceAt - this.pieces.length * VOICE_STEP) > VOICE_STEP * .75) this.sendVoice();
+    if (!this.pieces.length) this.pieceAt = t;
+    this.pieces.push(piece);
+    if (this.pieces.length >= 2) this.sendVoice();
+  }
+  sendVoice() { if (this.pieces.length) this.send(encodeVoice({ t: this.pieceAt, pieces: this.pieces }), 'voice'); this.pieces = []; }
 
   takeFace({ t, points, talking }) {
     if (!this.carries('face')) return;
@@ -75,7 +94,7 @@ export class Sender {
     if (t - this.pulseAt < (slow ? 4000 : 2000) && !this.hurry) return;
     if (slow && this.backlog() > 1500) return;           // the last one is still squeezing through: add to the next
     this.pulseAt = t; this.hurry = false;
-    if (this.kbps >= NEEDS.pulse) this.send(encodePulse({ t, beats: this.beats, heartHidden: this.heartHidden, slow }), 'pulse');
+    if (this.carries('pulse')) this.send(encodePulse({ t, beats: this.beats, heartHidden: this.heartHidden, slow }), 'pulse');
     this.beats = [];
   }
 }

@@ -30,11 +30,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #words.lost,#words.low{bottom:0;padding:64px 20px 20px;left:0;right:0;background:linear-gradient(transparent,var(--night) 45%)}
 #words.lost #big{font-size:clamp(34px,11vw,54px);font-variant-numeric:tabular-nums}
 footer{padding:14px 20px 18px;display:grid;gap:12px}
-#gets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0;padding:0;list-style:none}
-#gets li{display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border-radius:12px;color:var(--dim);
+#gets{display:grid;grid-auto-flow:column;grid-auto-columns:auto;gap:6px;margin:0;padding:0;list-style:none}
+#gets li{display:flex;align-items:center;justify-content:center;gap:5px;height:40px;padding:0 7px;font-size:14.500px;border-radius:12px;color:var(--dim);
   background:transparent;box-shadow:inset 0 0 0 1.5px #453a80;transition:background .3s,color .3s,box-shadow .3s}
 #gets li.on{background:var(--cream);color:var(--night);box-shadow:none}
-#gets svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#gets svg{flex:none;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .net{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .net label{font-size:17px}
 #speed{color:var(--dim);font-variant-numeric:tabular-nums}
@@ -57,8 +57,11 @@ button{font:inherit;border:0;color:inherit;background:none;cursor:pointer}
 .pill{background:var(--gold);color:var(--night);border-radius:99px;min-height:56px;padding:0 34px;font-size:18px;margin-top:12px}
 #end{background:#1b1440e8}
 body.call #replay{display:none}
-#hang{display:none}
-body.call #hang{display:block;background:var(--coral);color:var(--night);border-radius:99px;min-height:52px;font-size:17px}
+#live{display:none;gap:10px}
+body.call #live{display:flex}
+#live button{flex:1;border-radius:99px;min-height:52px;font-size:17px;background:var(--coral);color:var(--night)}
+#live #talk{background:none;color:var(--cream);box-shadow:inset 0 0 0 2px var(--cream)}
+#live #talk[aria-pressed=true]{background:var(--cream);color:var(--night)}
 @media (max-height:620px){#gets li{height:34px}footer{gap:8px;padding-block:8px 12px}}
 </style>
 </head>
@@ -72,8 +75,9 @@ body.call #hang{display:block;background:var(--coral);color:var(--night);border-
   <footer>
     <ul id="gets" aria-label="What is getting through">
       <li id="get-face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10v.1M15 10v.1M8.500 14.500c2 2.300 5 2.300 7 0"/></svg>face</li>
+      <li id="get-voice"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>voice</li>
       <li id="get-breath"><svg viewBox="0 0 24 24"><path d="M3 9h10a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h6"/></svg>breath</li>
-      <li id="get-pulse"><svg viewBox="0 0 24 24"><path d="M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z"/></svg>heartbeat</li>
+      <li id="get-pulse"><svg viewBox="0 0 24 24"><path d="M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z"/></svg>heart</li>
     </ul>
     <div id="replay">
       <div class="net"><label for="network">Drag to weaken the network</label><span id="speed"></span></div>
@@ -83,12 +87,12 @@ body.call #hang{display:block;background:var(--coral);color:var(--night);border-
         <div id="bar"><i></i></div><span id="clock">0:00</span>
       </div>
     </div>
-    <button id="hang">End call</button>
+    <div id="live"><button id="talk" aria-pressed="false" hidden>Talk back</button><button id="hang">End call</button></div>
   </footer>
 </div>
 <section class="cover" id="ring" hidden>
-  <h2 id="caller"></h2><p>is calling. No picture is sent, only a drawing made from what their camera reads.</p>
-  <button class="pill" id="answer">Answer</button><p id="ringlabel"></p>
+  <h2 id="caller"></h2><p id="ringsmall"></p>
+  <button class="pill" id="answer"></button><p id="ringlabel"></p>
 </section>
 <section class="cover" id="end" hidden>
   <h2 id="endbig"></h2><p id="endsmall"></p><button class="pill" id="again"></button>

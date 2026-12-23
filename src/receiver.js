@@ -1,8 +1,8 @@
 // Runs on the phone. It plays back readings that arrived and never invents one.
 // When readings run out, everything holds still. Nothing here loops, guesses ahead or idles.
-import { BREATH_STEP, Decoder, KIND } from './codec.js';
+import { BREATH_STEP, Decoder, KIND, VOICE_STEP } from './codec.js';
 
-const FRESH = { face: 1300, breath: 2900, pulse: 4500 };      // ms before a layer counts as gone
+const FRESH = { face: 1300, voice: 1500, breath: 2900, pulse: 4500 };      // ms before a layer counts as gone
 const SILENCE = 3800, SLOW_SILENCE = 10500;                   // ms before we stop saying they're here
 
 class Track {                       // one kind of reading, played slightly late so it's smooth
@@ -20,6 +20,7 @@ class Track {                       // one kind of reading, played slightly late
 export class Receiver {
   decoder = new Decoder();
   face = new Track(); breath = new Track(); beats = [];
+  heard = []; voiceDelay = 0; voiceNewest = -Infinity;      // sound waiting for the speaker
   pulseDelay = 0; pulseNewest = -Infinity;
   offset = Infinity;                // phone clock minus caller clock
   heardT = null; present = null; steady = false; talking = false; heartHidden = false;
@@ -35,12 +36,20 @@ export class Receiver {
       this.heartHidden = p.heartHidden;
       if (p.present !== this.present) this.stopEverything();
       this.present = p.present; this.slow = false;
-      if (p.present) this.heardT = Math.max(this.heardT ?? 0, p.t);
+      if (p.present) this.seenT = this.heardT = Math.max(this.heardT ?? 0, p.t);
+      this.seenT ??= p.t;
+      return;
+    }
+    if (p.kind === KIND.voice) {     // a voice proves they're on the line, not that they're in the picture
+      this.voiceNewest = p.t + p.pieces.length * VOICE_STEP;
+      this.voiceDelay = Math.max(senderNow - p.t + 60, this.voiceDelay * .995);
+      this.heard.push({ t: p.t, pieces: p.pieces }); if (this.heard.length > 50) this.heard.shift();
+      this.heardT = Math.max(this.heardT ?? 0, p.t);
       return;
     }
     if (this.present === false && p.t <= this.awayT) return;
     this.present = true;
-    this.heardT = Math.max(this.heardT ?? 0, p.t);
+    this.seenT = p.t; this.heardT = Math.max(this.heardT ?? 0, p.t);
     if (p.kind === KIND.face) {
       const first = p.t - (p.frames.length - 1) * p.step;
       this.face.arrived(first - p.step, senderNow);
@@ -60,12 +69,15 @@ export class Receiver {
   }
 
   stopEverything() {                // the moment we learn they left, buffered movement is thrown away too
-    this.awayT = this.heardT ?? 0;
+    this.awayT = this.seenT ?? this.heardT ?? 0;
     this.face.clear(); this.breath.clear(); this.beats = [];
     this.pulseDelay = 0; this.pulseNewest = -Infinity;
     this.face.newest = this.breath.newest = -Infinity;
     this.steady = false; this.talking = false;
   }
+
+  // Sound that has arrived, with how many ms from now each part should play. The lips wait for it.
+  takeVoice(now) { const out = this.heard.map((h) => ({ ...h, wait: h.t + this.voiceDelay - (now - this.offset) })); this.heard = []; return out; }
 
   // What the phone should show right now.
   look(now) {
@@ -73,9 +85,11 @@ export class Receiver {
     const age = (t) => senderNow - t;
     const layers = {
       face: age(this.face.newest) < FRESH.face,
+      voice: age(this.voiceNewest) < FRESH.voice,
       breath: age(this.breath.newest) < FRESH.breath,
       pulse: age(this.pulseNewest) < (this.slow ? SLOW_SILENCE : FRESH.pulse),
     };
+    if (layers.voice) this.face.delay = Math.max(this.face.delay, this.voiceDelay);
     let level = 'waiting';
     if (this.heardT !== null) {
       level = this.present === false ? 'away'
@@ -96,6 +110,7 @@ export class Receiver {
       beat: lost ? null : this.beatAge(senderNow),
       heartKnown: !lost && !this.heartHidden && this.beats.length > 0,
       talking: !lost && layers.face && this.talking,
+      seenAgo: this.seenT === undefined ? null : Math.max(0, age(this.seenT)),        // the picture, not the voice
       heardAgo: this.heardT === null ? null : Math.max(0, age(this.heardT)),
     };
   }
@@ -105,6 +120,17 @@ export class Receiver {
     while (this.beats.length > 1 && this.beats[1] <= playT) this.beats.shift();
     const since = playT - this.beats[0];
     return since >= 0 && since < 2500 ? since : null;
+  }
+}
+
+// The first moments of a call climb from heartbeat to breath to face. Wait for the best one instead of flashing through.
+export class Opening {
+  since = null; done = false;
+  ease(seen, now) {
+    if (this.done || seen.level === 'waiting') return seen;
+    this.since ??= now;
+    if (seen.level === 'face' || seen.level === 'away' || now - this.since > 2600) { this.done = true; return seen; }
+    return { ...seen, level: 'waiting', opening: true, face: null, breath: null, beat: null, heartKnown: false };
   }
 }
 

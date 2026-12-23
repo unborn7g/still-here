@@ -7,3 +7,7 @@ dist/
 camera-test-notes.txt
 camera-test-readings.json
 camera-test-log.txt
+still-here-settings.json
+minutes/
+*.still
+.wrangler/

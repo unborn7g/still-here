@@ -13,28 +13,54 @@ You call from a laptop. The other person opens a link on their phone. No picture
 
 It never fakes you. Every movement in the drawing is a reading that arrived. When readings stop, the drawing stops.
 
-## Where this is up to
+## Try it without a camera
 
-**Everything you can see so far uses made-up movement.** Nobody was filmed or measured, and the page says so. The camera, the voice and the live call are not connected yet.
-
-## Try it
-
-You need Node.js 22.12 or newer.
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```
 npm install
-npm start
+npm run practice
 ```
 
-Open the address it prints. Add `#call` to the end for a practice call. Run the checks with `npm test`.
+A window opens with a practice call. It uses made-up movement, needs no key, and both screens say so. Open the link it gives you on a phone that's on the same Wi-Fi.
 
-## What's where
+## Make a real call
+
+You need a webcam, steady internet on the laptop, and a [Presage](https://physiology.presagetech.com) key.
+
+1. Run `npm start`.
+2. Type your name, paste your key and pick your hair. The key stays on this computer, in `still-here-settings.json`, which is kept out of the repository.
+3. Turn on the camera. Presage can take half a minute to start.
+4. Send the link. When they answer, they hear you and see the drawing.
+
+The call uses about 2 Presage credits a minute while the camera is on. It stops by itself after 10 minutes with nobody on it.
+
+Without a hosted relay, the link works only on the same Wi-Fi, and the phone can listen but not talk back, because phones allow the microphone only on secure pages. `wrangler.toml` holds the setup for hosting the relay on Cloudflare. Put its address in `STILL_HERE_RELAY`.
+
+## How it works
+
+1. Presage reads the webcam on the laptop, at 640x480 and 30 frames a second. This app is handed numbers, never the picture.
+2. `src/readings.js` decides what to believe. A face that never moves is not a person, and a chest line is held back while you talk or shift about.
+3. `src/line.js` watches how fast the phone confirms what it got, and sends only what fits.
+4. The phone draws what arrived. The laptop draws the same packets, so you see what they see.
 
 | Folder | What it does |
 |---|---|
-| `src/` | The drawing, the small packets, and the rules for what gets sent and shown |
+| `app/` | The laptop side: camera, window, and a relay for the same Wi-Fi |
 | `phone/` | The page the other person opens |
-| `madeup/` | The made-up movement used while building |
-| `test/` | Checks, including that nothing moves once readings stop |
+| `relay/` | The hosted relay |
+| `src/` | The drawing, the packets, and the rules for what gets sent and shown |
+| `madeup/` | The made-up movement used for practice |
+| `test/` | Checks. Run them with `npm test` |
+
+## Consent and data
+
+- The camera and microphone turn on only when you press the button. Closing the window or ending the call turns them off.
+- Presage's SDK processes the camera, and contacts Presage's servers during the call. Its optional telemetry is turned off here.
+- The other person gets face points, breathing, heartbeat times and your voice. The laptop shows which of these are being sent. You can hide the heartbeat and mute the voice.
+- The relay passes a call along and doesn't store it.
+- The laptop holds the last minute in memory. It's saved only if you press **Keep the last minute**. Then anyone with the link can play it, voice included, until you press **Delete**.
+
+This is not a medical device. Don't use it to judge anyone's health.
 
 Credits for other people's work are in [NOTICES.md](NOTICES.md).

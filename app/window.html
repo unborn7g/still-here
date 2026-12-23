@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>Still Here</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231b1440'/%3E%3Cpath d='M12 19C6.500 15 5 12.500 5 9.800A3.500 3.500 0 0 1 12 8.500a3.500 3.500 0 0 1 7 1.300C19 12.500 17.500 15 12 19z' fill='%23ff6b4a'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Display;src:url(fonts/display.woff2) format("woff2")}
+@font-face{font-family:Text;src:url(fonts/text.woff2) format("woff2")}
+:root{color-scheme:dark;--night:#1b1440;--deep:#150f33;--body:#271d5c;--line:#453a80;--cream:#fff1d6;--gold:#ffc94d;--coral:#ff6b4a;--dim:#a79fcb}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;height:100vh;background:var(--night);color:var(--cream);font:17px/1.45 Text,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(400px,.95fr);overflow:hidden}
+#picture{position:relative;overflow:hidden;background:var(--deep)}
+#picture canvas{position:absolute;inset:0;width:100%;height:100%}
+#tag{position:absolute;left:32px;top:28px;color:var(--dim);margin:0;max-width:34ch}
+#words{position:absolute;inset:auto 0 0;padding:90px 32px 40px;text-align:center;background:linear-gradient(transparent,var(--deep) 45%)}
+#words p{margin:0}#words b{display:block;font:900 clamp(38px,5vw,68px)/1 Display,system-ui;letter-spacing:-.03em}
+#words span{color:var(--dim)}
+main{overflow:auto;padding:40px 44px 36px;display:flex;flex-direction:column;gap:24px;scrollbar-color:var(--line) transparent}
+h1{font:900 clamp(40px,4.500vw,62px)/.98 Display,system-ui;letter-spacing:-.035em;margin:0;text-wrap:balance}
+h2{font:inherit;font-size:19px;margin:0}
+p{margin:0;text-wrap:pretty}.dim{color:var(--dim)}
+section{display:grid;gap:14px}
+label.field{display:grid;gap:8px}
+input[type=text],input[type=password]{font:inherit;font-size:19px;color:var(--cream);background:var(--deep);border:0;box-shadow:inset 0 0 0 2px var(--line);border-radius:14px;padding:13px 16px;width:100%}
+input::placeholder{color:var(--dim)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.chip{border-radius:99px;padding:9px 16px;box-shadow:inset 0 0 0 2px var(--line)}
+.chip[aria-pressed=true]{background:var(--cream);color:var(--night);box-shadow:none}
+.pill{background:var(--gold);color:var(--night);border-radius:99px;min-height:58px;padding:0 34px;font-size:19px;justify-self:start}
+.pill:disabled{opacity:.45;cursor:default}.quiet{box-shadow:inset 0 0 0 2px var(--line);border-radius:99px;min-height:46px;padding:0 20px}
+.end{background:var(--coral);color:var(--night);border-radius:99px;min-height:46px;padding:0 24px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:14px}
+#bad{background:var(--coral);color:var(--night);border-radius:16px;padding:14px 18px}
+#hint{color:var(--gold)}
+#share{display:grid;grid-template-columns:148px minmax(0,1fr);gap:22px;align-items:center}
+#qr{width:148px;height:148px;background:var(--cream);border-radius:16px;padding:12px}#qr svg{display:block;width:100%;height:100%}
+#link{overflow-wrap:anywhere;user-select:all;font-size:16px;color:var(--dim)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#sent{display:grid;grid-template-columns:1fr 1fr;gap:10px;list-style:none;margin:0;padding:0}
+#sent li{display:flex;align-items:center;gap:12px;border-radius:16px;padding:12px 14px;color:var(--dim);box-shadow:inset 0 0 0 2px var(--line);min-height:62px}
+#sent li.on{background:var(--body);color:var(--cream);box-shadow:none}
+#sent svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#sent button{margin-left:auto;color:var(--gold);padding:6px 2px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:none;cursor:grab}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:9px;background:linear-gradient(90deg,var(--cream) var(--at,100%),var(--line) var(--at,100%))}
+input[type=range]::-moz-range-track{height:8px;border-radius:9px;background:linear-gradient(90deg,var(--cream) var(--at,100%),var(--line) var(--at,100%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-9px;border-radius:50%;background:var(--cream)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--cream)}
+.net{display:flex;justify-content:space-between;gap:16px}#rate{font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap}
+#kept{list-style:none;margin:0;padding:0;display:grid;gap:10px}#kept li{display:flex;gap:16px;align-items:baseline}#kept span{margin-right:auto}#kept button,#kept a{color:var(--gold)}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--cream);color:var(--night);border-radius:99px;padding:12px 22px}
+@media (max-width:900px){body{grid-template-columns:1fr;grid-template-rows:44vh minmax(0,1fr)}main{padding:24px}#picture{min-height:0}}
+@media (max-height:760px){main{padding-block:26px;gap:18px}}
+</style>
+</head>
+<body>
+<div id="picture"><canvas id="canvas" role="img" aria-label="The drawing they see"></canvas><p id="tag"></p><div id="words" hidden><p id="over"></p><b id="big"></b><span id="small"></span></div></div>
+<main>
+  <div id="bad" role="alert" hidden><p id="badtext"></p><p id="badmore" style="font-size:14px"></p></div>
+  <section id="setup">
+    <h1>be there when video can't</h1>
+    <p>They see a living line drawing of you on their phone. No picture is sent to them, only what the camera reads and your voice.</p>
+    <label class="field">Your name<input id="name" type="text" maxlength="24" autocomplete="off" placeholder="What they call you"></label>
+    <div class="field"><div class="chips" id="hair" role="group" aria-label="Hair"></div></div>
+    <div class="chips"><button class="chip" id="glasses">glasses</button><button class="chip" id="beard">beard</button></div>
+    <label class="field" id="keyfield">Your Presage key<input id="key" type="password" autocomplete="off" placeholder="Paste it here. It stays on this computer."></label>
+    <button class="pill" id="start">Turn on the camera</button>
+    <p class="dim" id="cost">Uses about 2 Presage credits a minute while the camera is on.</p>
+  </section>
+  <section id="starting" hidden>
+    <h1>getting ready</h1><p id="startsmall">Presage is starting. It can take half a minute. Sit back so your face and upper chest are in view, with light in front of you.</p>
+    <p id="hint1" style="color:var(--gold)"></p><button class="quiet" id="cancel" style="justify-self:start">Cancel</button>
+  </section>
+  <section id="on" hidden style="gap:26px">
+    <section><h1 id="who"></h1><p id="hint"></p></section>
+    <section id="share"><div id="qr" aria-hidden="true"></div><section><h2>Send them this link</h2><p id="link"></p><div class="row"><button class="quiet" id="copy">Copy link</button><button class="quiet" id="whatsapp">WhatsApp</button></div><p class="dim" id="nearby"></p></section></section>
+    <section><h2 id="senthead">What leaves this laptop</h2>
+      <ul id="sent">
+        <li id="s-face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10v.1M15 10v.1M8.500 14.500c2 2.300 5 2.300 7 0"/></svg><span>76 face points</span></li>
+        <li id="s-voice"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="voicetext">Voice</span><button id="mute">Mute</button></li>
+        <li id="s-breath"><svg viewBox="0 0 24 24"><path d="M3 9h10a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h6"/></svg><span id="breathtext">Breathing</span></li>
+        <li id="s-pulse"><svg viewBox="0 0 24 24"><path d="M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z"/></svg><span>Heartbeat</span><button id="heart">Hide</button></li>
+      </ul></section>
+    <section id="network" hidden><div class="net"><label for="cap" id="netword"></label><span id="rate"></span></div>
+      <input type="range" id="cap" min="0" max="1000" value="1000" aria-label="Pretend their network is weaker"><p class="dim" id="caption">Drag to pretend their network is weaker.</p></section>
+    <div class="row"><button class="quiet" id="keep">Keep the last minute</button><button class="end" id="stop">End call</button></div>
+  </section>
+  <section id="keptbox" hidden><h2>Kept minutes</h2><p class="dim" id="keptnote"></p><ul id="kept"></ul></section>
+</main>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="window.js"></script>
+</body></html>
