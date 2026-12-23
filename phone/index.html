@@ -37,7 +37,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 footer{position:relative;padding:18px 22px calc(20px + env(safe-area-inset-bottom));display:grid;gap:10px}
 main::after{content:"";position:absolute;top:calc(100% - 1px);left:0;right:0;height:100vh;background:var(--shirt)}.covered main::after{display:none}
 .net{margin-bottom:4px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:18px}
-#speed{color:var(--soft);font-variant-numeric:tabular-nums}
+#speed{color:var(--soft);white-space:nowrap;font-variant-numeric:tabular-nums}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:-4px 0 -6px;background:none;display:block;cursor:grab;touch-action:none}
 input[type=range]::-webkit-slider-runnable-track{height:12px;border-radius:9px;background:linear-gradient(90deg,var(--gold) var(--at,100%),var(--line) var(--at,100%))}
 input[type=range]::-moz-range-track{height:12px;border-radius:9px;background:linear-gradient(90deg,var(--gold) var(--at,100%),var(--line) var(--at,100%))}
@@ -92,11 +92,25 @@ body:not(.incall) #mine{display:none}
 #you{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.tone{width:44px;height:44px;border-radius:50%;padding:0}.tone[aria-pressed=true]{outline:4px solid var(--cream);outline-offset:2px}
 .chip{border-radius:99px;min-height:44px;padding:0 18px;box-shadow:inset 0 0 0 2px var(--line)}.chip[aria-pressed=true]{background:var(--cream);color:var(--ink)}
 #done{justify-self:stretch;min-height:56px}
-@media (max-height:620px){footer{gap:6px;padding-block:8px 12px}#big{font-size:46px}#ring{padding-block:26px 18px}#ring h2{font-size:52px}.pill{min-height:54px}}
+/* the front page on a wide screen: what this is on the left, the phone on the right */
+#about{display:none}.front #ringsmall{margin:auto 0 18px;max-width:21ch;text-wrap:balance;color:var(--cream);font-size:23px;line-height:1.25}.front #ringlabel{color:var(--soft)}
+@media (min-width:900px){
+.front{background:#1b1440}.front #about{display:flex;flex-direction:column;justify-content:center;gap:22px;position:fixed;inset:0 calc(min(480px,42vw) + 9vw) 0 7vw;max-width:680px}
+#about h2{font:900 clamp(72px,8.500vw,138px)/.86 Display,system-ui;letter-spacing:-.05em;margin:0 0 6px;color:var(--gold)}
+#about p{margin:0;font-size:19px;color:var(--soft);max-width:46ch}#about .lead{font-size:28px;line-height:1.25;color:var(--cream);max-width:25ch;text-wrap:balance}
+.front #app,.front #ring,.front #end{position:fixed;inset:max(20px,calc(50vh - 440px)) 6vw max(20px,calc(50vh - 440px)) auto;width:min(480px,42vw);height:auto;border-radius:46px;overflow:hidden}
+.front #app{background:var(--sky)}.front #big{font-size:76px}.front #words.lost #big{font-size:clamp(38px,4.100vw,56px)}.front #ring h2{font-size:76px}.front #end h2{font-size:64px}}
+@media (max-height:620px){#about{gap:12px!important}footer{gap:6px;padding-block:8px 12px}#big{font-size:46px}#ring{padding-block:26px 18px}#ring h2{font-size:52px}.pill{min-height:54px}}
 </style>
 </head>
 <body>
 <div id="real"><video id="video" autoplay playsinline muted></video></div>
+<section id="about">
+  <h2>Still<br>Here</h2>
+  <p class="lead">A call that shows you're there when the network can't carry video.</p>
+  <p>On a good network, you see each other on video. When it gets weak, the person becomes a drawing that moves as they do. Then you get only their breathing. Then only their heartbeat.</p>
+  <p>This is the drawing. Drag the slider to weaken the network. When nothing gets through, the drawing stops, and you're told how long it has been.</p>
+</section>
 <div id="app">
   <header><h1 id="name">Still Here</h1><span id="label">loading</span></header>
   <main>

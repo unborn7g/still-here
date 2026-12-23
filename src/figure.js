@@ -52,9 +52,9 @@ export class Figure {
     const want = {
       features: level === 'face' ? 1 : 0,
       body: level === 'face' || level === 'breath' ? 1 : 0,
-      heart: seen.heartKnown || (lost && this.fade.heart > .5) ? 1 : 0,
+      heart: seen.heartKnown || (lost && level === 'pulse' && this.fade.heart > .5) ? 1 : 0,      // the small one would sit behind the words
       big: level === 'pulse' ? 1 : 0,
-      dim: lost ? 1 : 0,
+      dim: lost ? 1 : seen.held ? .5 : 0,
     };
     for (const k in want) {
       const d = want[k] - this.fade[k], step = dt / 550;
@@ -103,17 +103,29 @@ export class Figure {
     if (!this.points && body > 0) this.points = NEUTRAL();
     const head = this.points && this.place(w, h, S);
     if (head && body > 0) {
-      c.save(); c.globalAlpha = ease(body);
-      this.backHair(c, head);
-      this.neck(c, head);
-      this.torso(c, head, w, h);
-      this.headShape(c, head);
-      if (features > 0) { c.globalAlpha = ease(body) * f; this.features(c, head); c.globalAlpha = ease(body); }
-      this.frontHair(c, head);
-      if (features > 0) { c.globalAlpha = ease(body) * f; this.brows(c, head); if (this.look.glasses) this.glasses(c, head); }
-      c.restore();
+      const seen = ease(body); if (seen < 1) { this.person(this.sheet(c), head, w, h, f); this.lay(c, seen); } else this.person(c, head, w, h, f);
     }
     this.heart(c, w, h, S, out);
+  }
+
+  // Fading in or out, the person is drawn whole on a sheet of their own, so nothing shows through anything else.
+  sheet(c) {
+    const s = this.spare ??= document.createElement('canvas'), { width, height } = c.canvas; if (s.width !== width || s.height !== height) { s.width = width; s.height = height; }
+    const x = s.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, width, height); x.setTransform(c.getTransform()); x.lineCap = x.lineJoin = 'round'; return x;
+  }
+  lay(c, alpha) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = alpha; c.drawImage(this.spare, 0, 0); c.restore(); }
+
+  person(c, head, w, h, f) {
+    const { features } = this.fade;
+    c.save();
+    this.backHair(c, head);
+    this.neck(c, head);
+    this.torso(c, head, w, h);
+    this.headShape(c, head);
+    if (features > 0) { c.globalAlpha = f; this.features(c, head); c.globalAlpha = 1; }
+    this.frontHair(c, head);
+    if (features > 0) { c.globalAlpha = f; this.brows(c, head); if (this.look.glasses) this.glasses(c, head); }
+    c.restore();
   }
 
   // Turns camera points into screen points, and works out which way the head is facing.
@@ -192,6 +204,7 @@ export class Figure {
     const jaw = [...o.slice(3, 16)];  // temple, down round the chin, up to the other temple
     const crown = [[-.86, .86, .25], [-.5, 1.17, .4], [0, 1.27, .45], [.5, 1.17, .4], [.86, .86, .25]].map((q) => at(...q));
     this.shape(c, [...jaw, ...crown], skin);
+    if (this.fade.features < 1) { c.beginPath(); trace(c, [...jaw, ...crown], true); this.stroke(c, 1.1 * (1 - this.fade.features), skin); }      // one solid shape, with no light between hair and head
     c.save(); c.beginPath(); trace(c, [...jaw, ...crown], true); c.clip();
     c.globalAlpha *= .22;             // warm cheeks
     for (const s of [-1, 1]) { const [x, y] = at(s * .56, -.2, .08); c.beginPath(); c.ellipse(x, y, H.S * .072, H.S * .055, H.lean, 0, TAU); this.fill(c, this.tone(COLOURS.coral)); }

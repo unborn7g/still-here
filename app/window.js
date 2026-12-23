@@ -65,6 +65,7 @@ function other(ms, now) {
   else if (me.camera !== 'on') { say = { big: name === 'They' ? 'on the call' : name, small: me.mic === 'on' ? 'Their camera is off. You can hear them.' : me.camera === 'none' && me.mic === 'none' ? 'They can see and hear you. This link can\'t use their camera.' : 'Their camera is off.' }; line = ''; }
   else if (seen.level === 'away' && me.tracker === 'ready') { const v = seen.layers.voice; say = away(`Last saw ${s.them || 'them'}`, seen.seenAgo ?? 0, v ? 'You can still hear them.' : 'Their camera can\'t see them.'); line = ''; }
   else if (seen.level === 'silent' && me.tracker === 'ready') { say = away(`Last heard from ${s.them || 'them'}`, seen.heardAgo, 'Nothing is getting through.'); line = 'Trying to reach them'; }
+  else if (seen.held) line = 'Their network just dropped';
   else if (seen.level === 'face') line = 'Their network is weak, so this is a drawing that moves as they do';
   else if (seen.level === 'pulse' && theirs.seenT !== undefined) { say = { big: 'still here', small: `${name === 'They' ? 'They\'re' : `${name} is`} there. The network is too weak for a picture.` }; line = ''; }
   else { say = { big: Date.now() - (p.since ?? 0) < 6000 ? 'one moment' : 'connected', small: seen.layers.voice ? 'You can hear them. Their picture isn\'t through yet.' : 'Their picture isn\'t through yet.' }; line = ''; }
@@ -175,7 +176,7 @@ function frame(t) {
       real = s.video && Date.now() - camAt < 800 && (s.phone.answered ? s.phone.video : s.cap === null); on.video = real && s.phone.answered;
       const lost = ['away', 'silent', 'waiting'].includes(seen.level);
       const cut = s.phone.incall && (!s.phone.answered || s.quiet > 6000); $('picture').classList.toggle('faint', cut);
-      const mine = cut ? 'Not reaching them' : real ? '' : lost ? 'Not reaching them' : { face: 'They see your drawing', breath: 'They see you breathing', pulse: 'They see your heartbeat' }[seen.level] ?? '';
+      const mine = cut ? 'Not reaching them' : real || seen.held ? '' : lost ? 'Not reaching them' : { face: 'They see your drawing', breath: 'They see you breathing', pulse: 'They see your heartbeat' }[seen.level] ?? '';
       set('tag', s.phone.incall ? (s.practice && !cut ? 'Made-up movement' : mine) : `What they'll see${s.practice ? '. Made-up movement.' : ''}`);
       if (seen.level === 'away') { over = 'Last heard from you'; big = ago(seen.heardAgo); small = 'The camera can\'t see you.'; }
       else if (seen.level === 'silent') { over = 'Last heard from you'; big = ago(seen.heardAgo); small = 'Nothing is being read.'; }

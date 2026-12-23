@@ -10,6 +10,7 @@ camera-test-log.txt
 still-here-settings.json
 minutes/
 *.still
+!phone/demo.still
 .wrangler/
 call-test-notes.txt
 call-test-readings.json

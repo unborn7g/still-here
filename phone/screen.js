@@ -44,14 +44,15 @@ export function show(seen, figure, who, ms, hasVoice, video = false) {
   else if (seen.level === 'away') { const v = seen.layers.voice; over = `${v ? 'Last saw' : 'Last heard from'} ${who}`; big = ago(v ? seen.seenAgo : seen.heardAgo); small = v ? 'You can still hear them.' : 'Their camera can’t see them.'; }
   else if (seen.level === 'silent') { over = `Last heard from ${who}`; big = ago(seen.heardAgo); small = 'Nothing is getting through.'; }
   else if (seen.level === 'waiting') { big = seen.opening ? 'one moment' : 'waiting'; small = seen.opening ? `${who} is coming through.` : `Nothing has arrived from ${who} yet.`; }
+  else if (seen.held) { small = seen.level === 'pulse' ? `${who}'s next heartbeat is late.` : 'The network just dropped.'; }
   else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? `That's ${who}'s heartbeat.` : 'Their heartbeat isn\'t readable right now.'; }
   else if (seen.level === 'breath') small = seen.breath === null ? 'The network is too weak for a face.' : `${hasVoice && !seen.layers.voice ? 'Too weak for a face or a voice.' : 'Too weak for a face.'} That's ${who} breathing.`;
   const lost = seen.level === 'away' || seen.level === 'silent' || seen.level === 'waiting';
   if (big || small) { set('over', over); set('big', big); set('small', small); }
-  $('words').className = big || small ? (lost ? 'on lost' : seen.level === 'breath' ? 'on low' : 'on') : '';
+  $('words').className = big || small ? (lost ? 'on lost' : seen.level === 'breath' || seen.held ? 'on low' : 'on') : '';
   set('name', who);
-  $('zones').dataset.now = seen.level;
-  $('picture').setAttribute('aria-label', lost ? `${who}, not moving` : { face: `A drawing of ${who}, moving as they move`, breath: `${who}'s shoulders, breathing`, pulse: `${who}'s heartbeat` }[seen.level]);
+  $('zones').dataset.now = seen.held ? '' : seen.level;
+  $('picture').setAttribute('aria-label', lost || seen.held ? `${who}, not moving` : { face: `A drawing of ${who}, moving as they move`, breath: `${who}'s shoulders, breathing`, pulse: `${who}'s heartbeat` }[seen.level]);
 }
 
 export function cover({ big, small = '', button = '', note = '' }) {

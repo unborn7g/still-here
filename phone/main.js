@@ -15,7 +15,7 @@ try {
       bytes = new Uint8Array(await got.arrayBuffer());
     } else if (globalThis.STILL_HERE_FILE) bytes = Uint8Array.from(atob(globalThis.STILL_HERE_FILE), (ch) => ch.charCodeAt(0));
     else bytes = new Uint8Array(await (await fetch('/demo.still')).arrayBuffer());
-    await replay(bytes);
+    await replay(bytes, !kind && !globalThis.STILL_HERE_FILE);
   }
 } catch (err) {
   console.error(err);

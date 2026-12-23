@@ -23,6 +23,7 @@ export class Receiver {
   heard = []; voiceDelay = 0; voiceNewest = -Infinity;      // sound waiting for the speaker
   pulseDelay = 0; pulseNewest = -Infinity;
   offset = Infinity;                // phone clock minus caller clock
+  faceAt = 0; breathAt = 0; pulseAt = 0;                    // when each kind last got here, by this phone's clock
   heardT = null; present = null; steady = false; talking = false; heartHidden = false;
   packets = 0; slow = false; shown = 'waiting';
 
@@ -54,16 +55,16 @@ export class Receiver {
       const first = p.t - (p.frames.length - 1) * p.step;
       this.face.arrived(first - p.step, senderNow);
       p.frames.forEach((points, i) => this.face.add(first + i * p.step, points));
-      this.talking = p.talking;
+      this.talking = p.talking; this.faceAt = now;
     } else if (p.kind === KIND.breath) {
       const first = p.t - (p.values.length - 1) * BREATH_STEP;
       this.breath.arrived(first - BREATH_STEP, senderNow);
       p.values.forEach((v, i) => this.breath.add(first + i * BREATH_STEP, v));
-      this.steady = p.steady;
+      this.steady = p.steady; this.breathAt = now;
     } else if (p.kind === KIND.pulse) {
       this.heartHidden = p.heartHidden;
       this.pulseDelay = Math.max(this.pulseDelay * 0.9, senderNow - (p.beats[0] ?? p.t) + 60);
-      this.pulseNewest = p.t; this.slow = p.slow;
+      this.pulseAt = now; this.pulseNewest = p.t; this.slow = p.slow;
       this.beats.push(...p.beats);
     }
   }
@@ -90,21 +91,23 @@ export class Receiver {
       pulse: age(this.pulseNewest) < (this.slow ? SLOW_SILENCE : FRESH.pulse),
     };
     if (layers.voice) this.face.delay = Math.max(this.face.delay, this.voiceDelay);
-    let level = 'waiting';
+    let level = 'waiting', held = false;
     if (this.heardT !== null) {
       level = this.present === false ? 'away'
         : age(this.heardT) > (this.slow ? SLOW_SILENCE : SILENCE) ? 'silent'
         : layers.face ? 'face' : layers.breath ? 'breath' : 'pulse';
       // Step down to a smaller picture only when smaller readings really are arriving.
-      // If everything went quiet at once, hold the last picture still until we call it silence.
+      // If everything went quiet at once, hold the last picture still, and dimmed, until we call it silence.
       const newest = { face: this.face.newest, breath: this.breath.newest }[this.shown];
       const smaller = level === 'pulse' || (level === 'breath' && this.shown === 'face');
-      if (smaller && newest > -Infinity && this.heardT - newest < 900) level = this.shown;
+      const after = (level === 'pulse' ? this.pulseAt : this.breathAt) - (this.shown === 'face' ? this.faceAt : this.breathAt);
+      if (smaller && newest > -Infinity && this.heardT - newest < 900 && after < 700) { level = this.shown; held = true; }
+      if (level === 'pulse' && this.slow && age(this.heardT) > 6500) held = true;        // the next heartbeat is overdue
     }
     this.shown = level;
     const lost = level === 'away' || level === 'silent' || level === 'waiting';
     return {
-      level, layers,
+      level, layers, held,
       face: lost || !layers.face ? null : mix(this.face, senderNow),
       breath: lost || !layers.breath || !this.steady ? null : mix(this.breath, senderNow),
       beat: lost ? null : this.beatAge(senderNow),

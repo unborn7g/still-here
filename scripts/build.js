@@ -25,7 +25,8 @@ const phone = await web('phone/main.js');
 if (kept) { const html = page('phone/index.html', phone, holding(fs.readFileSync(kept))); fs.writeFileSync(out, html); console.log(`${out}: ${kb(html)}`); }
 else {
   fs.rmSync(at('dist'), { recursive: true, force: true }); fs.mkdirSync(at('dist/site'), { recursive: true });
-  const demo = Buffer.from(pack({ name: 'Tobi', look: { hair: 'short', skin: 1, beard: true }, madeUp: true, madeAt: '2026-12-23', length: LENGTH }, events()));
+  // The front page plays phone/demo.still if there is one (npm run demo puts it there). Until then, a made-up minute.
+  const own = at('phone/demo.still'), demo = fs.existsSync(own) ? fs.readFileSync(own) : Buffer.from(pack({ name: 'Tobi', look: { hair: 'short', skin: 1, beard: true }, madeUp: true, madeAt: '2026-12-23', length: LENGTH }, events()));
   const made = {
     'index.html': page('phone/index.html', phone), 'sound.js': await web('src/sound.js'), 'demo.still': demo,
   };

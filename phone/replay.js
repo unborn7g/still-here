@@ -11,7 +11,7 @@ import { $, cover, ending, pose, set, show, uncover } from './screen.js';
 const TOP = 30;                     // kbit/s with the slider all the way up
 const PAUSE = 'M6 4h4v16H6zM14 4h4v16h-4z', PLAY = 'M7 4l13 8-13 8z';
 let recording, figure, sender, link, phone, speaker = null;
-let clock = 0, index = 0, playing = false, waiting = false, kbps = TOP, before = null;
+let clock = 0, index = 0, playing = false, waiting = false, home = false, kbps = TOP, before = null;
 
 // Slider position to kbit/s. Each quarter or so is one level, so none of them is hard to find.
 function speedAt(x) {
@@ -45,13 +45,15 @@ function frame(now) {
   if (playing) {
     step(ms);
     for (const h of phone.takeVoice(clock)) speaker?.play(h);
-    show(phone.look(clock), figure, recording.name, ms, recording.voice);
+    const seen = phone.look(clock);
+    if (clock < 2600 && recording.voice && seen.level === 'waiting') figure.fade.body = 1;        // the still shape stays up until they come through
+    else show(seen, figure, recording.name, ms, recording.voice);
     const at = Math.min(clock, recording.length);
     $('bar').firstElementChild.style.width = `${(at / recording.length) * 100}%`;
     set('clock', `${Math.floor(at / 60000)}:${String(Math.floor(at / 1000) % 60).padStart(2, '0')}`);
     if (clock >= recording.length) {
       play(false);
-      ending('that was the minute', recording.madeUp ? 'The movement was made up to show the drawing. Nobody was measured.' : 'This was a recording, not a live call.', 'Play again');
+      ending('that was the minute', recording.madeUp ? 'In a real call, every movement comes from the person\'s camera. This minute was made up to show the drawing.' : `This was a recording, not a live call.${home ? '' : ` Still Here is ${WHAT[0].toLowerCase()}${WHAT.slice(1)}`}`, 'Play again');
     }
   }
   requestAnimationFrame(frame);
@@ -75,12 +77,17 @@ function weaken() {
   const x = $('network').value / 1000;
   kbps = speedAt(x);
   $('network').style.setProperty('--at', `${x * 100}%`);
-  const text = kbps === 0 ? 'no network' : `${kbps < 1 ? kbps.toFixed(1) : Math.round(kbps)} kbit/s`;
+  const text = kbps === 0 ? 'no signal' : `${kbps < 1 ? kbps.toFixed(1) : Math.round(kbps)} kbit/s`;
   $('speed').textContent = text;
   $('network').setAttribute('aria-valuetext', text);
 }
 
-export async function replay(bytes) {
+const WHAT = 'A call that shows you\'re there when the network can\'t carry video.';
+
+// front: this is the front page, so it also says what Still Here is
+export async function replay(bytes, front = false) {
+  if (front) document.body.classList.add('front');
+  home = front;
   recording = unpack(bytes);
   const day = new Date(`${recording.madeAt}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   $('label').textContent = recording.madeUp ? 'recording, made-up movement' : `recording, ${day}`;
@@ -93,11 +100,13 @@ export async function replay(bytes) {
     if (document.hidden) { if (playing) { play(false); waiting = !recording.voice; } } else if (waiting) play(true);
   });
   connect(); weaken(); set('name', recording.name); requestAnimationFrame(frame);
-  if (recording.voice) {            // sound needs a tap first
-    const sound = import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null);
+  const beside = front && matchMedia('(min-width:900px)').matches;       // wide screens have room for the introduction beside it
+  if (recording.voice || (front && !beside)) {            // sound needs a tap first
+    const sound = recording.voice && import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null);
     pose(recording.look, true);
-    cover({ big: recording.name, small: 'one minute, kept from a call', button: 'Play', note: `This is a recording from ${day}. It isn't live. Video is never kept, only their voice and what the camera read.` });
-    $('answer').onclick = async () => { uncover(); speaker = new Speaker(); const s = await sound; if (s) await speaker.load(s.OpusDecoder); play(true); };
+    if (front && !beside) cover({ big: 'Still Here', small: WHAT, button: 'See how it works', note: recording.madeUp ? 'One minute with made-up movement. Nobody was measured. Drag the slider to weaken the network.' : `One real minute, recorded on ${day}. It isn't live. Drag the slider to weaken the network.` });
+    else cover({ big: recording.name, small: 'one minute, kept from a call', button: 'Play', note: `This is a recording from ${day}. It isn't live. Video is never kept, only their voice and what the camera read.` });
+    $('answer').onclick = async () => { uncover(); if (!recording.voice) return play(true); speaker = new Speaker(); const s = await sound; if (s) await speaker.load(s.OpusDecoder); play(true); };
   } else play(true);
   if (location.search.includes('test')) globalThis.stillHere = { get seen() { return phone.look(clock); }, get clock() { return clock; }, get heard() { return speaker?.heard; }, jump(ms) { while (clock < ms) { step(1000 / 60); figure.update(phone.look(clock), 1000 / 60); } }, play };
 }

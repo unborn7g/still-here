@@ -55,6 +55,8 @@ Without a hosted relay, the link works only on the same Wi-Fi, and the other per
 5. `src/video.js` sends real video straight between the two while it fits. If they can't connect directly, `src/film.js` sends a smaller video through the relay. Video shows only while pictures really arrive, and the drawing runs underneath the whole time, so the switch takes about a second.
 6. On the phone, `src/tracker.js` finds the face points with MediaPipe. They travel back through the same steps.
 
+The front page plays one kept minute, with a slider that weakens the network. It plays a made-up minute, and says so, until you give it a real one: `npm run demo -- <the kept minute's link>`, then `npm run build`. `npm run demo -- made-up` goes back.
+
 | Folder | What it does |
 |---|---|
 | `app/` | The laptop side: camera, window, and a relay for the same Wi-Fi |
