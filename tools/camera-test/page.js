@@ -6,18 +6,24 @@ const fit = (c) => { const d = devicePixelRatio || 1, w = c.clientWidth, h = c.c
 function beep(loud) { for (let i = 0; i < (loud ? 4 : 1); i++) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .28; o.frequency.value = loud ? 880 : 620; g.gain.setValueAtTime(loud ? .35 : .15, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .24); } }
 function say(text) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); const v = speechSynthesis.getVoices().find((x) => x.localService && x.lang.startsWith('en')); if (v) u.voice = v; speechSynthesis.speak(u); } catch { /* no voice: the words are on screen */ } }
 const post = (url) => fetch(url, { method: 'POST', headers: { 'x-still-here': '1' } });
-$('go').onclick = () => { audio = new AudioContext(); started = true; $('go').hidden = true; $('stop').hidden = false; $('big').textContent = 'Starting the camera'; $('small').textContent = 'Give it a few seconds.'; post('/start'); };
+$('go').onclick = () => { audio = new AudioContext(); started = true; $('go').hidden = true; $('stop').hidden = false; $('big').textContent = 'Starting the camera'; $('small').textContent = 'Sit with your face and upper chest in view.'; post('/start'); };
 $('stop').onclick = () => post('/stop');
 const live = new EventSource('/live');
 live.onmessage = (e) => {
   const m = JSON.parse(e.data);
   if (m.done) {
-    done = true; live.close(); beep(true); say('Done. Turn your Wi-Fi back on.');
-    $('big').textContent = 'Done. Turn Wi‑Fi back on'; $('small').textContent = 'Now drag camera-test-notes.txt and camera-test-readings.json from this folder into our chat.';
+    done = true; live.close(); beep(true); say(m.ran ? (m.wifi ? 'Done. Turn your Wi-Fi back on.' : 'Done.') : 'It did not start.');
+    $('big').textContent = !m.ran ? 'It didn\'t start' : m.wifi ? 'Done. Turn Wi‑Fi back on' : 'Done';
+    $('small').textContent = `${m.ran ? 'Now' : 'The reason should be in the files.'} ${m.ran ? 'drag' : 'Drag'} camera-test-notes, camera-test-log and camera-test-readings from this folder into our chat.`;
     $('notes').hidden = false; $('notes').textContent = `${m.folder}\n\n${m.summary}`;
     $('ring').hidden = $('stop').hidden = true; $('left').textContent = $('hint').textContent = ''; return;
   }
   now = m;
+  if (started && m.waiting !== null && m.waiting !== undefined) {
+    $('big').textContent = 'Presage is getting ready';
+    $('small').textContent = m.second ? 'Second try, breathing only this time, so no drawing. Stay in view.' : 'The first time can take a few minutes. Stay with your face and upper chest in view.';
+    $('left').textContent = `${m.waiting}s`; $('hint').textContent = m.hint;
+  }
   if (started && m.step >= 0) {
     if (m.step !== step) { step = m.step; beep(m.loud); setTimeout(() => say(m.say), m.loud ? 1100 : 250); }
     $('big').textContent = m.big; $('small').textContent = m.small; $('left').textContent = m.id === 'wifi' ? `up to ${m.left}s` : `${m.left}s`;

@@ -18,7 +18,8 @@ export function following(breath, zero, from, to, lag) {
 export function report(L) {
   const zero = L.zero ?? 0, sec = (ms) => `${(ms / 1000).toFixed(1)}s`, out = [];
   const at = (id) => L.steps.find((s) => s[1] === id)?.[0], after = (id) => { const i = L.steps.findIndex((s) => s[1] === id); return L.steps[i + 1]?.[0] ?? L.end; };
-  const run = L.states.find((s) => s[1] === 'Running')?.[0];
+  const run = L.ranAt ?? L.states.find((s) => s[1] === 'Running')?.[0];
+  const held = (list) => { const m = {}; list.forEach((h, i) => { m[h[1]] = (m[h[1]] ?? 0) + (list[i + 1]?.[0] ?? L.end) - h[0]; }); return Object.entries(m).map(([k, v]) => `${k} (${sec(v)})`).join(', ') || 'none'; };
   const first = (list, from, ok = () => true) => list.find((x) => x[0] >= from && ok(x))?.[0];
   const span = (from, t) => (t === undefined || from === undefined ? 'never' : sec(t - from));
 
@@ -31,7 +32,16 @@ export function report(L) {
 
   out.push('STILL HERE CAMERA TEST', `Ended after ${sec(L.end)}: ${L.why}.`, '');
   out.push(`Presage running after: ${span(0, run)}`);
-  if (run === undefined) { L.errors.forEach((e) => out.push(`Error ${e[1]}: ${e[2]}`)); return out.join('\n') + '\n'; }
+  if (L.ranWhy) out.push(`How I knew: ${L.ranWhy}.`);
+  if (L.tries?.length) out.push(`Tried: ${L.tries.map((t) => `${t[1]} at ${sec(t[0])}`).join(', ')}.`);
+  if (L.cameras) out.push(`Cameras: ${L.cameras.join(', ') || 'none found'}.`);
+  if (L.reach) out.push(`Can this PC reach Presage: ${L.reach}.`);
+  if (run === undefined) {
+    out.push('', `Presage went through: ${L.states.map((s) => `${s[1]} ${sec(s[0])}`).join(', ') || 'nothing'}`);
+    out.push(`Camera checks: ${held(L.hints)}`, `Batches of readings: ${L.batches ?? 0}`);
+    out.push(`Errors: ${L.errors.map((e) => `${sec(e[0])} code ${e[1]}: ${e[2]}`).join(' | ') || 'none'}`);
+    return out.join('\n') + '\n';
+  }
   out.push('', '1. BREATHING (times count from when Presage started running)');
   out.push(`First reading: ${span(run, first(L.breath, run))}. Marked steady: ${span(run, first(L.breath, run, (b) => b[3]))}.`);
   out.push(`Best match with the ring: ${best.toFixed(2)} (1 is perfect, above 0.7 counts as following), ${sec(lag)} behind it.`);
@@ -58,8 +68,7 @@ export function report(L) {
   out.push(`Heart rate first seen: ${span(run, first(L.pulse, run))}. Marked steady: ${span(run, first(L.pulse, run, (p) => p[4]))}.`);
   const f = L.face.filter((x) => x[0] >= (at('quiet1') ?? run) && x[0] < (after('quiet1') ?? L.end)), len = (f.at(-1)?.[0] - f[0]?.[0]) / 1000;
   out.push(f.length > 1 ? `Face points: ${(f.length / len).toFixed(1)} times a second.` : `Face points: none.${L.oddFace ? ` (Presage sent ${L.oddFace} points, not 478.)` : ''}`);
-  const seen = {}; L.hints.forEach((h, i) => { if (h[1] !== 'Ok') seen[h[1]] = (seen[h[1]] ?? 0) + (L.hints[i + 1]?.[0] ?? L.end) - h[0]; });
-  out.push('', `Camera warnings: ${Object.entries(seen).map(([k, v]) => `${k} (${sec(v)})`).join(', ') || 'none'}`);
+  out.push('', `Camera warnings: ${held(L.hints)}`);
   out.push(`Errors: ${L.errors.map((e) => `${sec(e[0])} code ${e[1]}: ${e[2]}`).join(' | ') || 'none'}`);
   return out.join('\n') + '\n';
 }

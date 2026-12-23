@@ -37,3 +37,9 @@ test('a line that is only noise is not called breathing', () => {
 test('it notices if the line keeps going while nobody is there', () => {
   assert.match(report(session({ keepsWaving: true })), /KEPT SENDING while away/);
 });
+test('when it never starts, the notes say what Presage was complaining about', () => {
+  const L = { ...session(), states: [[7000, 'Idle'], [8400, 'Starting']], errors: [], hints: [[9000, 'CameraTuning'], [20000, 'NoFaceFound']], batches: 0, end: 60000, tries: [[0, 'everything']], cameras: ['Webcam'], reach: 'yes (300 ms)' };
+  const text = report(L);
+  assert.match(text, /Camera checks: CameraTuning \(11\.0s\), NoFaceFound \(40\.0s\)/);
+  assert.match(text, /Starting 8\.4s/); assert.match(text, /reach Presage: yes/);
+});
