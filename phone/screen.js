@@ -5,7 +5,7 @@ export const $ = (id) => document.getElementById(id);
 export const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 
 const c = $('picture').getContext('2d');
-let W = 0, H = 0, latest = null;
+let W = 0, H = 0, latest = null, told = '';
 export function size() {
   const box = $('picture').getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1);
   W = box.width; H = box.height;
@@ -49,6 +49,9 @@ export function show(seen, figure, who, ms, hasVoice, video = false) {
   else if (seen.level === 'breath') small = seen.breath === null ? 'The network is too weak for a face.' : `${hasVoice && !seen.layers.voice ? 'Too weak for a face or a voice.' : 'Too weak for a face.'} That's ${who} breathing.`;
   const lost = seen.level === 'away' || seen.level === 'silent' || seen.level === 'waiting';
   if (big || small) { set('over', over); set('big', big); set('small', small); }
+  // Said aloud once per change, for people using a screen reader. Not every second.
+  const now = `${video}${seen.level}${!!seen.held}${seen.level === 'breath' && seen.breath === null}`;
+  if (now !== told) { told = now; set('spoken', video ? `You can see ${who} on video.` : seen.level === 'face' && !seen.held ? `The drawing is moving as ${who} moves.` : [over, big, small].filter(Boolean).join(' ')); }
   $('words').className = big || small ? (lost ? 'on lost' : seen.level === 'breath' || seen.held ? 'on low' : 'on') : '';
   set('name', who);
   $('zones').dataset.now = seen.held ? '' : seen.level;

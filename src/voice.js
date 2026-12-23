@@ -8,7 +8,8 @@ const WORKLET = `registerProcessor('listen', class extends AudioWorkletProcessor
 
 export const canListen = () => !!(globalThis.isSecureContext && globalThis.AudioWorkletNode && navigator.mediaDevices?.getUserMedia);
 export const HEAR = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-const OPUS = { codec: 'opus', sampleRate: 48000, numberOfChannels: 1, bitrate: 8000, bitrateMode: 'variable', opus: { application: 'voip', signal: 'voice', frameDuration: VOICE_STEP * 1000, complexity: 9, usedtx: true } };
+// usedtx stays off: with it, Chrome skips silent pieces without saying which, and the voice slowly falls behind the face.
+const OPUS = { codec: 'opus', sampleRate: 48000, numberOfChannels: 1, bitrate: 8000, bitrateMode: 'variable', opus: { application: 'voip', signal: 'voice', frameDuration: VOICE_STEP * 1000, complexity: 9, usedtx: false } };
 
 // Turns the microphone into small Opus pieces. onPiece(startTime, bytes) with the time in Date.now() terms.
 export class Microphone {
@@ -23,7 +24,7 @@ export class Microphone {
     const built = globalThis.AudioEncoder && await AudioEncoder.isConfigSupported(OPUS).then((r) => r.supported, () => false);
     if (!built) { if (!this.spare) throw new Error('This browser can\'t send a voice.'); this.own = await this.spare(); }
     else this.encoder = new AudioEncoder({
-      output: (chunk) => { const at = this.queue.shift(); const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); if (at !== null && at !== undefined && b.length > 3) this.onPiece(at, b); },
+      output: (chunk) => { const at = this.when(chunk.timestamp); const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); if (at !== null && at !== undefined && b.length > 3) this.onPiece(at, b); },
       error: (e) => { console.error(e); this.stop(); this.onFail?.(e); },
     });
     this.encoder?.configure(OPUS);
@@ -37,10 +38,15 @@ export class Microphone {
       quiet = rms > .006 ? 0 : quiet + 1;                          // half a second after the last sound, stop sending
       const at = this.muted || quiet > 8 ? null : Date.now() - VOICE_STEP;
       if (this.own) { const b = this.own(data); if (at !== null && b.length > 3) this.onPiece(at, b); return; }
-      this.queue.push(at);
+      this.queue.push({ stamp, at });
       const sound = new AudioData({ format: 'f32', sampleRate: 48000, numberOfFrames: data.length, numberOfChannels: 1, timestamp: stamp, data });
       stamp += VOICE_STEP * 1000; this.encoder.encode(sound); sound.close();
     };
+  }
+  // Which piece of sound is this? Go by its own time, so one lost piece can't shift all the ones after it.
+  when(stamp) {
+    const q = this.queue; while (q.length > 1 && Math.abs(q[1].stamp - stamp) <= Math.abs(q[0].stamp - stamp)) q.shift();
+    return q.shift()?.at;
   }
   stop() { this.stream?.getTracks().forEach((t) => t.stop()); if (this.encoder?.state === 'configured') this.encoder.close(); if (this.ctx?.state !== 'closed') this.ctx?.close(); this.stream = null; }
 }

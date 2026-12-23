@@ -46,7 +46,7 @@ export function call(room) {
       const bytes = new Uint8Array(data); if (!answered) return;
       if (bytes[0] === ACK) { if (me?.joined && bytes.length === 4) { me.line.now = me.now; me.line.ack(...readAck(bytes)); } return; }
       if (bytes[0] === FILM) return video.take(bytes);
-      if (bytes[0] === FILMED) return me?.video?.film?.got(bytes);
+      if (bytes[0] === FILMED) return me?.video?.got(bytes);
       if (bytes[0] !== BUNDLE) return;
       const { seq, packets } = unbundle(bytes);
       for (const p of packets) try { phone.accept(p, Date.now()); } catch (err) { console.warn(err); }
@@ -132,6 +132,6 @@ export function call(room) {
     requestAnimationFrame(frame);
   };
   connect(); waiting(); requestAnimationFrame(frame);
-  if (location.search.includes('test')) globalThis.stillHere = { get seen() { return phone.look(Date.now()); }, get heard() { return speaker?.heard ?? 0; }, get answered() { return answered; }, get packets() { return phone.packets; }, get video() { return video.showing; }, get frames() { return video.times.length; },
+  if (location.search.includes('test')) globalThis.stillHere = { get seen() { return phone.look(Date.now()); }, get late() { return Math.round(phone.voiceDelay); }, get heard() { return speaker?.heard ?? 0; }, get answered() { return answered; }, get packets() { return phone.packets; }, get video() { return video.showing; }, get frames() { return video.times.length; },
     get me() { return me && { camera: me.camera, mic: me.mic, tracker: me.tracker.state, rate: Math.round(me.tracker.rate), took: Math.round(me.tracker.took), level: me.line.level, kbps: Math.round(me.line.kbps * 10) / 10, reaching: me.reaching, video: me.video && { sending: me.video.sending, seen: me.video.seen, kbps: Math.round(me.video.kbps), rest: Math.max(0, me.video.restUntil - Date.now()) } }; } };
 }

@@ -23,6 +23,7 @@ export class Receiver {
   heard = []; voiceDelay = 0; voiceNewest = -Infinity;      // sound waiting for the speaker
   pulseDelay = 0; pulseNewest = -Infinity;
   offset = Infinity;                // phone clock minus caller clock
+  low = Infinity; lowFrom = null;
   faceAt = 0; breathAt = 0; pulseAt = 0;                    // when each kind last got here, by this phone's clock
   heardT = null; present = null; steady = false; talking = false; heartHidden = false;
   packets = 0; slow = false; shown = 'waiting';
@@ -32,6 +33,9 @@ export class Receiver {
     if (!p) return;
     this.packets++;
     this.offset = Math.min(this.offset, now - p.t);
+    // Computers sometimes set their clock right in the middle of a call. If nothing has come close to on time for a while, that's what happened.
+    this.low = Math.min(this.low, now - p.t); this.lowFrom ??= now;
+    if (now < this.lowFrom || now - this.lowFrom > 12000) { if (this.low - this.offset > 3000) this.offset = this.low; this.low = Infinity; this.lowFrom = now; }
     const senderNow = now - this.offset;
     if (p.kind === KIND.status) {
       this.heartHidden = p.heartHidden;

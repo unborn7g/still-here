@@ -48,8 +48,12 @@ function newLine() {
   l.crowded = () => page?.send(JSON.stringify({ type: 'crowded' }));
   l.now = clock(); l.sender.heartHidden = heartHidden; l.cap = line?.cap ?? Infinity; return l;
 }
+// The first time each thing works, the black window says so. It helps when something doesn't.
+let firsts = new Set();
+function first(what, more = '') { if (firsts.has(what)) return; firsts.add(what); console.log(`  ${String(Math.round((Date.now() - startedAt) / 1000)).padStart(3)} s  ${what}${more}`); }
 function event(e) {
   if (!line || e.t < 0) return;
+  if (e.kind === 'face') first('your face is being read'); else if (e.kind === 'breath' && e.steady) first('your breathing is steady enough to show'); else if (e.kind === 'beat') first('your heartbeat is being read');
   line.take(e);
   if (e.kind === 'beat' && heartHidden) return;
   kept.push(e); const oldest = clock() - 62_000;
@@ -59,13 +63,14 @@ function event(e) {
 async function start() {
   if (camera || stage !== 'setup') return;
   if (!PRETEND && !key()) { trouble = 'Add your Presage key first.'; return tell(); }
-  t0 = startedAt = aloneSince = Date.now(); trouble = detail = hint = ''; kept = []; stage = 'starting'; session = newId();
+  t0 = startedAt = aloneSince = Date.now(); trouble = detail = hint = ''; kept = []; firsts = new Set(); stage = 'starting'; console.log(PRETEND ? 'Practice started.' : 'Camera started.'); session = newId();
   room ||= newId(); secret ||= newId(20); line = null; line = newLine(); page?.send(JSON.stringify({ type: 'session', session }));
   const on = {
     event,
-    status(name) { if (name === 'Running' && stage === 'starting') { stage = 'on'; } tell(); },
+    status(name) { if (name === 'Running' && stage === 'starting') { stage = 'on'; first('Presage is running'); } tell(); },
     hint(text) { hint = text; },
     picture(buf, w, h, stride, format) {                // to our own window, at most 24 a second, and never in a queue
+      first('the camera picture is arriving', `: ${w} x ${h}, format ${format}${format in [0, 1, 2, 3] ? '' : ', which I can\'t show as video'}`);
       const now = Date.now(); if (!settings.video || !page || page.waiting() > 1e6 || now - pictureAt < 38) return;
       const small = shrink(buf, w, h, stride, format); if (small) { pictureAt = now; page.send(small); }
     },
@@ -102,11 +107,11 @@ function connect() {
     if (data === 'pong') return;
     let m; try { m = JSON.parse(data); } catch { return; }
     if (m.type === 'phone') { phone.here = m.here; if (!m.here) { phone.answered = phone.video = false; line.leave(); } }
-    else if (m.type === 'answer') { const back = phone.incall && phone.me?.session === m.me?.session; phoneAt = gotAt; owed = null;
+    else if (m.type === 'answer') { first('they answered'); const back = phone.incall && phone.me?.session === m.me?.session; phoneAt = gotAt; owed = null;
       phone = { here: true, answered: true, incall: true, video: false, me: m.me ?? null, since: phone.since ?? Date.now() }; line.now = clock(); line.join(); page?.send(JSON.stringify({ type: 'answered', back })); }
     else if (m.type === 'me') { if (phone.incall) phone.me = m; phoneAt = gotAt; }
     else if (m.type === 'rtc' && m.way === 'up') { if (phone.answered) page?.send(JSON.stringify(m)); return; }
-    else if (m.type === 'rtc') { if ('seeing' in m) { phone.video = !!m.seeing; if (phone.video) line.sharing = true; } page?.send(JSON.stringify(m)); if (!('seeing' in m)) return; }
+    else if (m.type === 'rtc') { if ('seeing' in m) { phone.video = !!m.seeing; if (phone.video) { line.sharing = true; first('your video is reaching them'); } } page?.send(JSON.stringify(m)); if (!('seeing' in m)) return; }
     else if (m.type === 'hung') { phone = { here: phone.here, answered: false }; line.leave(); page?.send(JSON.stringify({ type: 'hung' })); }
     tell();
   };

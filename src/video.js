@@ -1,16 +1,44 @@
 // Real video, while the network can carry it. It goes straight from the laptop to the phone.
 // The drawing keeps running underneath, so there's always something true to fall back to.
-import { FilmIn, FilmOut } from './film.js';
+import { FILM, FILMED, FilmIn, FilmOut } from './film.js';
 const ICE = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
 export const LEAST = 90, MOST = 900;               // kbit/s
+const TESTS = [[1200, 110], [4500, 330]];          // a test message this big (bytes) has to get through this fast (ms): about 110 kbit/s
+const isTest = (b) => b[0] === FILM && (b[1] & 4);
 
 // The laptop's end. say(message) reaches the phone through the relay.
 export class VideoOut {
   wanted = true; cap = Infinity; line = 'face'; sending = false; restUntil = 0; wait = 5000; startedAt = 0; badSince = 0; seen = false; kbps = 0;
   // source and post are for the second route, through the relay, when a direct one can't be found
-  constructor(track, say, source, post) { this.track = track; this.say = say; if (source && FilmOut.able) this.film = new FilmOut(source, post); this.timer = setInterval(() => this.tick(), 500); }
+  constructor(track, say, source, post) { this.track = track; this.say = say; this.post = post; if (source && FilmOut.able) this.film = new FilmOut(source, post); this.timer = setInterval(() => this.tick(), 500); }
 
-  async open() {                    // they answered, or it's time for another try
+  // Trying video on a line that can't carry it would drown the voice. So first ask: how long does one small message take, and one
+  // bigger one? The difference is the room there is.
+  trips = new Map(); turn = 0; answers = 0;
+  trip(size) {
+    return new Promise((done) => {
+      const n = 60000 + (this.turn = (this.turn + 1) % 5000), b = crypto.getRandomValues(new Uint8Array(6 + size)), t = performance.now();
+      b.set([FILM, 4, n >> 8, n & 255, 0, 1]); const end = (v) => { clearTimeout(late); this.trips.delete(n); done(v); }, late = setTimeout(() => end(Infinity), 3000);
+      this.trips.set(n, () => { this.answers++; end(performance.now() - t); }); this.post(b);
+    });
+  }
+  got(b) { const n = (b[1] << 8) | b[2], mine = this.trips.get(n); if (mine) mine(); else this.film?.got(b); }
+  async roomy() {
+    if (!this.post) return true;
+    const small = await this.trip(2); if (small === Infinity) return !this.answers;                // nobody there who knows this question: just try
+    this.usual = Math.min(small, (this.usual ?? Infinity) + 20);          // the best lately: this one may have waited behind something
+    for (const [size, quick] of TESTS) if (await this.trip(size) - this.usual > quick) return false;        // the small test first: on a weak line the big one would hurt
+    return true;
+  }
+  begin() { this.close(); this.restUntil = 0; this.wait = 5000; this.gap = 900; this.eager = this.parked = true; return this.apply(); }      // they answered
+  async retry() {
+    if (this.asking) return; this.asking = true; const ok = await this.roomy(); this.asking = false;
+    if (!this.parked || !(this.eager || this.allowed)) return;
+    if (ok) return this.open();
+    this.eager = false; this.restUntil = Date.now() + this.gap; this.gap = Math.min(9000, Math.max(3000, this.gap * 1.3));
+  }
+
+  async open() {
     this.stale = false; this.byRelay = false;
     this.close(); const pc = this.pc = new RTCPeerConnection(ICE);
     this.early = []; this.top = null; this.startedAt = Date.now(); this.badSince = 0; this.seen = false; this.sending = false; this.last = null;
@@ -25,7 +53,7 @@ export class VideoOut {
   detour() { if (this.byRelay || !this.film) return; this.byRelay = true; this.sending = false; this.top = null; this.startedAt = Date.now(); this.badSince = 0; this.apply(); }
   linked() { if (!this.byRelay) return; this.film.stop(); this.byRelay = false; this.sending = false; this.top = null; this.apply(); }
   // On a very weak line even an idle connection's own checks take all the room, so it's closed until things get better.
-  park() { this.say({ gone: true }); this.close(); this.parked = true; }
+  park() { this.say({ gone: true }); this.close(); this.parked = true; this.eager = false; this.gap = 3000; }
   close() { this.parked = false; this.lowSince = 0; this.film?.stop(); this.pc?.close(); this.pc = null; this.sending = false; this.kbps = 0; }
   end() { clearInterval(this.timer); this.close(); }
 
@@ -38,12 +66,15 @@ export class VideoOut {
 
   rest() {                          // video doesn't fit: give the whole line to the drawing for a while
     const now = Date.now(); if (now < this.restUntil) return;
-    this.restUntil = now + this.wait; this.wait = Math.min(this.wait * 2, 30_000); this.badSince = 0; this.stale = true; this.apply();
+    this.restUntil = now + this.wait; this.wait = Math.min(this.wait * 2, 30_000); this.badSince = 0; this.stale = true;
+    // Switching a direct video off isn't enough: for seconds it goes on sending what it had queued, and re-sending what got lost.
+    // On a weak line that's all the room there is. So hang it up, and connect again when it's time for another try.
+    if (this.pc && this.sending && !this.byRelay) { this.say({ picture: false }); this.park(); } else this.apply();
   }
   get allowed() { return this.wanted && this.cap >= LEAST && Date.now() >= this.restUntil && this.line === 'face'; }
 
   async apply() {
-    if (this.parked) { if (this.allowed) await this.open(); return; }
+    if (this.parked) { if (this.wanted && this.cap >= LEAST && (this.eager || this.allowed)) await this.retry(); return; }
     if (!this.pc || !this.out) return;
     const on = this.sending ? this.wanted && this.cap >= LEAST && Date.now() >= this.restUntil : this.allowed, top = Math.round(Math.min(MOST, this.cap)) * 1000;
     if (on === this.sending && top === this.top) return;
@@ -79,7 +110,7 @@ export class VideoOut {
 export class VideoIn {
   showing = false; times = []; allowed = true; goodSince = 0; pc = null;
   constructor(element, say, post) { this.el = element; this.say = say; this.film = new FilmIn(post, (stream) => { if (!this.allowed || this.el.srcObject === stream) return; this.el.srcObject = stream; this.el.play().catch(() => {}); this.watch(this.pc); }); }
-  take(bytes) { if (this.pc) this.film.take(bytes); }             // a piece of video that came through the relay
+  take(bytes) { if (isTest(bytes)) this.film.send(Uint8Array.of(FILMED, bytes[2], bytes[3])); else if (this.pc) this.film.take(bytes); }             // a piece of video that came through the relay
 
   async hear(m) {
     if (m.sdp) {
@@ -94,7 +125,7 @@ export class VideoIn {
       this.say({ sdp: pc.localDescription.toJSON() }); for (const c of this.early.splice(0)) await pc.addIceCandidate(c).catch(() => {});
     } else if (m.candidate) { if (this.pc?.remoteDescription) await this.pc.addIceCandidate(m.candidate).catch(() => {}); else this.early?.push(m.candidate); }
     else if ('picture' in m) this.allowed = m.picture;
-    else if (m.gone) this.close();
+    else if (m.gone) this.close(true);
   }
   watch(pc) {
     const turn = this.turnNow = {};                       // only the newest watcher counts
@@ -110,7 +141,11 @@ export class VideoIn {
     return this.showing;
   }
   turn(on) { this.showing = on; this.goodSince = 0; this.say({ seeing: on }); }
-  close() { this.film.close(); const was = this.showing; this.pc?.close(); this.pc = null; this.el.srcObject = null; this.times = []; this.showing = false; if (was) this.say({ seeing: false }); }
+  // fading: the last picture stays put while it melts into the drawing
+  close(fading = false) {
+    this.film.close(); const was = this.showing; this.pc?.close(); this.pc = null; clearTimeout(this.wipe);
+    if (fading) this.wipe = setTimeout(() => { if (!this.pc) this.el.srcObject = null; }, 1000); else this.el.srcObject = null;
+    this.times = []; this.showing = false; if (was) this.say({ seeing: false }); }
 }
 
 // Places the video so the real face sits exactly where the drawn one does. That's what lets one melt into the other.

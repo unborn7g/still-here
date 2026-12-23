@@ -26,7 +26,7 @@ function connect() {
     if (b[0] === BUNDLE) { for (const p of unbundle(b).packets) seenBy.accept(p, Date.now()); seenBy.takeVoice(Date.now()); }
     else if (b[0] === THEIRS) { for (const p of unbundle(b).packets) try { theirs.accept(p, Date.now()); } catch (err) { console.warn(err); } }
     else if (b[0] === PICTURE) camera(b);
-    else if (b[0] === FILM) eyes.take(b); else if (b[0] === FILMED) video?.film?.got(b);
+    else if (b[0] === FILM) eyes.take(b); else if (b[0] === FILMED) video?.got(b);
   };
   ws.onclose = ({ code }) => { if (me !== ws) return; video?.close(); eyes.close(); mic?.stop(); mic = null; document.body.classList.remove('incall', 'details'); $('them').hidden = $('bar').hidden = true; for (const id of ['setup', 'starting', 'on', 'keptbox']) $(id).hidden = true; $('bad').hidden = false;
     set('badtext', code === 4001 ? 'Still Here is open in another window.' : 'The black window was closed, so the camera is off.'); set('badmore', code === 4001 ? '' : 'Start it again, then refresh this page.'); };
@@ -49,12 +49,12 @@ function track() {
 function openVideo() {
   if (!s?.video || !globalThis.RTCPeerConnection) return;
   video ??= new VideoOut(track(), (m) => send({ do: 'rtc', message: m }), () => cam.canvas, post);
-  video.restUntil = 0; video.wait = 5000; video.open().catch((err) => console.warn('video', err));
+  video.begin().catch((err) => console.warn('video', err));
 }
 
 // The person you're calling: their video when it gets through, their drawing when it doesn't.
 const them = new View($('them')), eyes = new VideoIn($('themv'), (m) => send({ do: 'rtc', message: { ...m, way: 'up' } }), post), soft = $('soft').getContext('2d', { alpha: false });
-let softAt = 0;
+let softAt = 0, spoken = '';
 function other(ms, now) {
   const p = s.phone, me = p.me ?? {}, name = s.them || 'They', seen = begin.ease(theirs.look(now), now), real = eyes.look() && me.camera === 'on', quiet = s.quiet > 6000;
   for (const h of theirs.takeVoice(now)) speaker?.play(h);
@@ -70,6 +70,8 @@ function other(ms, now) {
   else if (seen.level === 'pulse' && theirs.seenT !== undefined) { say = { big: 'still here', small: `${name === 'They' ? 'They\'re' : `${name} is`} there. The network is too weak for a picture.` }; line = ''; }
   else { say = { big: Date.now() - (p.since ?? 0) < 6000 ? 'one moment' : 'connected', small: seen.layers.voice ? 'You can hear them. Their picture isn\'t through yet.' : 'Their picture isn\'t through yet.' }; line = ''; }
   if (real) say = null;
+  const change = real ? 'video' : `${seen.level}${line}${say?.over ?? say?.big ?? ''}`;           // for screen readers: said once per change, not every second
+  if (change !== spoken) { spoken = change; set('spoken', real ? `You can see ${s.them || 'them'} on video.` : [say?.over, say?.big, say?.small, line].filter(Boolean).join('. ')); }
   const still = !p.answered || quiet ? { ...seen, level: 'silent', face: null, breath: null, beat: null, heartKnown: false } : seen;
   them.draw(still, ms, { real, say, outline: me.camera !== 'on' }); set('themname', s.them || ''); set('themline', real ? '' : line);
   if (real && now - softAt > 160) { softAt = now; soft.drawImage($('themv'), 0, 0, 32, 24); }
@@ -199,4 +201,4 @@ function frame(t) {
 }
 const SAMPLE_X = new Figure().middle(SAMPLE);
 connect(); requestAnimationFrame(frame);
-if (location.search.includes('test')) globalThis.stillHere = { get video() { return video && { sending: video.sending, kbps: Math.round(video.kbps), room: video.room, fps: video.rate, limit: video.limit, high: video.high, state: video.pc?.connectionState, rest: Math.max(0, video.restUntil - Date.now()) }; }, get state() { return s; }, get seen() { return seenBy.look(Date.now()); }, get them() { return { level: theirs.look(Date.now()).level, voice: theirs.look(Date.now()).layers.voice, video: eyes.showing, frames: eyes.times.length, big: $('them').querySelector('.words.on .big')?.textContent ?? '', line: $('themline').textContent }; }, get heard() { return speaker?.heard ?? 0; } };
+if (location.search.includes('test')) globalThis.stillHere = { get late() { return Math.round(theirs.voiceDelay); }, get video() { return video && { sending: video.sending, kbps: Math.round(video.kbps), room: video.room, fps: video.rate, limit: video.limit, high: video.high, state: video.pc?.connectionState, rest: Math.max(0, video.restUntil - Date.now()) }; }, get state() { return s; }, get seen() { return seenBy.look(Date.now()); }, get them() { return { level: theirs.look(Date.now()).level, voice: theirs.look(Date.now()).layers.voice, video: eyes.showing, frames: eyes.times.length, big: $('them').querySelector('.words.on .big')?.textContent ?? '', line: $('themline').textContent }; }, get heard() { return speaker?.heard ?? 0; } };

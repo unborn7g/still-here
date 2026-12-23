@@ -6,7 +6,7 @@
 //   voice   small pieces of sound, 60 ms each, already squeezed by Opus
 import { COUNT } from './points.js';
 
-export const KIND = { status: 0, pulse: 1, breath: 2, face: 3, voice: 4 };
+export const KIND = { status: 0, pulse: 1, breath: 2, face: 3, voice: 4, empty: 15 };        // empty: only there to see how long it takes
 export const VOICE_STEP = 60;       // ms of sound in each piece
 export const BREATH_STEP = 125;     // ms between breath readings
 const GRID = 1200;                  // steps per picture height
@@ -138,6 +138,7 @@ export class FaceEncoder {
 export class Decoder {
   face = null;
   decode(bytes) {
+    if (bytes[0] === KIND.empty) return null;
     const r = new Reader(bytes);
     const kind = r.byte(), t = r.varint();
     if (kind === KIND.status) { const f = r.byte(); return { kind, t, present: !!(f & 1), heartHidden: !!(f & 2) }; }

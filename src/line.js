@@ -1,15 +1,18 @@
 // One end of the line. Both sides have one: it packs readings together, sends them, and works out from the
 // other side's answers how much the network in between can take. No speed test: it watches how long real packets wait.
+import { KIND } from './codec.js';
 import { Sender } from './sender.js';
 
 export const BUNDLE = 1, ACK = 2, THEIRS = 4;     // first byte of every message. THEIRS: a bundle from the phone, on its way to the window
 const EXTRA = 80;                                 // bytes the internet adds to every message, about
 const FLOOR = 0.31;                               // kbit/s
+const PAD = 300;                     // a test: this many extra bytes, of a kind the other side ignores
 
 export class Line {
   kbps = FLOOR; cap = Infinity; joined = false;
   pending = []; flying = []; acked = []; seq = 0; flushedAt = -Infinity;
   base = Infinity; queue = 0; upAt = -Infinity; squeezeAt = -Infinity; failed = new Map(); easy = true; backlogged = false; tried = null; sentBytes = 0; recent = []; slack = 0;
+  asking = 0; test = null; askAt = -Infinity; askGap = 700; granted = 0; emptied = false; best = Infinity;
 
   constructor(transmit) {
     this.transmit = transmit;
@@ -25,7 +28,7 @@ export class Line {
   set sharing(on) { if (this.#video && !on) this.videoAt = this.now; this.#video = !!on; }
 
   take(e) { this.sender.take(e); }
-  backlog() { return this.joined && this.flying.length ? Math.max(this.queue, this.now - this.flying[0].at - this.rest - this.slack) : 0; }
+  backlog() { return this.joined && this.flying.length ? Math.max(this.emptied ? 0 : this.queue, this.now - this.flying[0].at - this.rest - this.slack) : 0; }
   get rest() { return this.base === Infinity ? 600 : this.base; }        // how long a packet takes when nothing is in the way
   get proven() { return this.acked.reduce((s, a) => s + a.size, 0) * .8; }      // bytes this line really carried in 2 s
   get speed() { return Math.min(this.kbps, this.cap); }
@@ -33,7 +36,7 @@ export class Line {
 
   join() {                          // the phone opened the line, or came back to it
     this.joined = true; this.pace = 450; this.flying = []; this.acked = []; this.pending = [];
-    this.queue = 0; this.base = Infinity; this.failed.clear(); this.easy = true; this.upAt = this.now; this.tried = null;
+    this.test = null; this.asking = 0; this.askGap = 700; this.granted = 0; this.queue = 0; this.base = Infinity; this.failed.clear(); this.easy = true; this.upAt = this.now; this.tried = null;
     this.kbps = this.sender.needs.breath * 1.05;     // start small, climb fast
     this.sender.setNetwork(this.speed); this.sender.again(this.now);
   }
@@ -45,9 +48,19 @@ export class Line {
     const silent = this.now - (this.acked.at(-1)?.at ?? this.now);
     const got = this.flying.splice(0, i + 1), sent = got.at(-1).at, took = Math.max(0, this.now - sent - held);
     if (silent > 5500 && this.backlogged) this.gone = true;
+    this.best = Math.min(this.best + 2, took);        // unlike base, this isn't forgotten when the line comes back: a clogged line must not pass for a fresh one
+    // A test came back. If the extra bytes got through with room to spare, don't wait out the timer: climb.
+    const test = this.test, own = test && got.find((g) => g.seq === test.seq); if (own) {
+      this.test = null; const room = (PAD + EXTRA) * 8 * .6 / Math.max(1, this.now - own.at - held - this.best);          // kbit/s, on the careful side
+      if (room > test.need) { for (const n of [...this.failed.keys()]) if (n < room && !this.failed.get(n).sure) { this.failed.delete(n); this.granted = Math.max(n, this.granted); } this.askGap = 700; this.askAt = this.now; this.upAt = -Infinity; this.easy = true; this.pace = 700; }
+      else this.askGap = Math.min(12000, this.askGap * 1.5);
+      if (!this.gone) { for (const g of got) this.acked.push({ at: this.now, size: g.size }); this.backlogged &&= this.flying.length > 0; this.queue = 0; return; }
+    }
     // It was gone, and it's back once a new packet gets through quickly. Old ones trickling in only mean it's slow.
-    if (this.gone && took < 1200 && !this.flying.some((f) => this.now - f.at > 1200)) { this.gone = this.backlogged = false; this.join(); this.pace = 1300; return; }       // this time, test each step before the next
-    this.base = Math.min(this.base + 2, took); this.queue = took - this.base;
+    if (this.gone && took < 1200 && !this.flying.some((f) => this.now - f.at > 1200)) { this.gone = this.backlogged = false; this.join(); this.pace = 1300;       // this time, nothing big goes out before a test says there's room
+      for (const n of Object.values(this.sender.needs)) if (n > this.sender.needs.breath) this.failed.set(n, { wait: 6000, until: this.now + 15000 });
+      return; }
+    this.base = Math.min(this.base + 2, took); this.queue = took - this.base; this.emptied = !this.flying.length;
     for (const g of got) this.acked.push({ at: this.now, size: g.size });
     if (this.queue > 700 && sent > this.squeezeAt) this.squeeze((this.acked.reduce((s, a) => s + (this.now - a.at < 2500 ? a.size : 0), 0) * 8) / 2500);
     this.acked = this.acked.filter((a) => this.now - a.at < 2500);
@@ -65,7 +78,7 @@ export class Line {
     const least = trial ? this.tried.need : this.kbps; this.tried = null;
     for (const n of Object.values(this.sender.needs)) if (n >= least && n <= was) {
       const wait = Math.min((this.failed.get(n)?.wait ?? 6000) * 2, 90000);
-      this.failed.set(n, { wait, until: this.now + wait });
+      this.failed.set(n, { wait, until: this.now + wait, sure: trial && this.granted >= n });       // sure: a test said yes and it still didn't fit
     }
   }
 
@@ -74,6 +87,9 @@ export class Line {
     if (this.joined) {
       const oldest = this.flying[0], stuck = this.backlog();
       if (stuck > (now - this.upAt < 4000 ? 800 : 1500) && (oldest.at > this.squeezeAt || now - this.squeezeAt > 3000)) this.squeeze((this.acked.reduce((s, a) => s + (now - a.at < 2500 ? a.size : 0), 0) * 8) / 2500);
+      // After a dip, don't sit out the timer. Once things move again, ask with a small test.
+      const least = Math.min(...this.failed.keys(), Infinity), no = this.failed.get(least);
+      if (no && now < no.until && !no.sure && !this.test && !this.flying.length && this.queue < 300 && this.acked.length && now - this.squeezeAt > 500 && now > this.askAt + this.askGap && !this.sharing) { this.asking = least; this.askAt = now; return this.flush(); }
       const fine = this.queue < 300 && stuck < 300 && this.acked.length && this.acked.at(-1).at > this.upAt;
       if (fine && now - Math.max(this.upAt, this.squeezeAt) > (this.easy && this.base < 1100 ? this.pace : 2500)) {
         const next = Object.values(this.sender.needs).sort((a, b) => a - b).find((n) => n > this.kbps);
@@ -100,6 +116,7 @@ export class Line {
     this.flushedAt = this.now; this.seq = (this.seq + 1) & 65535;
     const out = [BUNDLE, this.seq >> 8, this.seq & 255];
     for (const { bytes } of this.pending) { if (bytes.length > 127) out.push((bytes.length & 127) | 128, bytes.length >> 7); else out.push(bytes.length); for (const b of bytes) out.push(b); }
+    if (this.asking) { out.push((PAD & 127) | 128, PAD >> 7, KIND.empty); for (let i = 1; i < PAD; i++) out.push((i * 73) & 255); this.test = { seq: this.seq, need: this.asking }; this.asking = 0; }
     this.pending = [];
     const message = Uint8Array.from(out), size = message.length + EXTRA;
     if (this.joined) { this.flying.push({ seq: this.seq, at: this.now, size }); this.sentBytes += size; this.recent.push({ at: this.now, size }); }

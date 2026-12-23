@@ -45,7 +45,7 @@ export class Me {
     this.eye = track; this.preview.srcObject = new MediaStream([track]); this.preview.play().catch(() => {});
     track.onended = () => { if (this.eye === track) { this.shut('blocked'); this.changed(); } };        // a phone call or another app took it
     if (this.video) this.video.track = track; else this.video = new VideoOut(track, (m) => { if ('picture' in m) this.line.sharing = m.picture; this.send({ ...m, type: 'rtc', way: 'up' }); }, () => this.preview, (bytes) => { if (this.joined) this.send(bytes); });
-    this.video.wanted = true; this.tracker.start(); if (this.joined) this.video.open().catch((err) => console.warn('video', err));
+    this.video.wanted = true; this.tracker.start(); if (this.joined) this.video.begin().catch((err) => console.warn('video', err));
   }
   shut(why = 'off') {
     const t = this.eye; this.eye = null; if (t) { t.onended = null; t.stop(); } this.preview.srcObject = null; this.camera = why; this.tracker.stop();
@@ -66,7 +66,7 @@ export class Me {
     this.changed();
   }
 
-  join() { this.joined = true; this.joinedAt = Date.now(); this.line.now = this.now; this.line.join(); if (this.eye) this.video.open().catch((err) => console.warn('video', err)); }
+  join() { this.joined = true; this.joinedAt = Date.now(); this.line.now = this.now; this.line.join(); if (this.eye) this.video.begin().catch((err) => console.warn('video', err)); }
   leave() { this.joined = false; this.line.leave(); this.video?.close(); }
   hear(m) { if ('seeing' in m && m.seeing) this.line.sharing = true; return this.video?.hear(m); }
   end() { this.over = true; clearInterval(this.timer); this.leave(); this.video?.end(); this.tracker.stop(); this.tracker.pause(); this.tracker.worker?.terminate(); this.microphone?.stop(); this.shut(); }

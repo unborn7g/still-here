@@ -35,3 +35,24 @@ test('a steady weak network does not flicker between shown and held', () => {
     assert.ok(held < .03, `${kbps} kbit/s: held ${(held * 100).toFixed(0)}%`);
   }
 });
+test('a clock set right in the middle of a call does not leave the picture stuck', () => {
+  let clock = 0; const phone = new Receiver(), sender = new Sender((b) => link.send(b), (l) => link.drop(l), () => link.backlog()), link = new Link((b, now) => phone.accept(b, now + clock));
+  let i = 0, stuck = 0, end; sender.setNetwork(30); link.setNetwork(30);
+  for (let now = 0; now < 50000; now += 16) {
+    if (now > 14000) clock = 60000;                     // the phone's clock leaps a minute ahead
+    while (i < MADE.length && MADE[i].t <= now) sender.take(MADE[i++]);
+    link.tick(now); const s = phone.look(now + clock); if (now > 14500 && s.level === 'silent') stuck = now; if (now > 45000 && now < 45100) end = s;
+  }
+  assert.ok(stuck < 40000, `still stuck at ${stuck} ms`); assert.notEqual(end.level, 'silent');
+});
+test('the clock check never makes a late reading look fresh', () => {
+  for (const kbps of [.3, 1, 3]) {
+    const phone = new Receiver(), link = new Link((b, now) => phone.accept(b, now)), sender = new Sender(link.send, link.drop, link.backlog); let i = 0;
+    sender.setNetwork(kbps); link.setNetwork(kbps);
+    for (let now = 0; now < 50000; now += 16) {
+      while (i < MADE.length && MADE[i].t <= now) sender.take(MADE[i++]);
+      link.tick(now); const s = phone.look(now);
+      if (s.heardAgo !== null) assert.ok(now - phone.heardT - s.heardAgo < 3000, `${kbps} kbit/s hides ${now - phone.heardT - s.heardAgo} ms`);
+    }
+  }
+});

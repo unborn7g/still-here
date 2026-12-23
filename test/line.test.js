@@ -92,3 +92,16 @@ test('a sudden drop to a trickle settles on "still here" instead of flickering',
   call((t) => t < 15000 ? 900 : 3, { from: 32000, each: ({ seen }) => { n++; if (seen.level === 'silent') silent++; } });
   assert.ok(silent / n < .1, `silent ${(silent / n * 100).toFixed(0)}% of the time`);
 });
+test('after a dip, the face is back within a few seconds', () => {
+  for (const low of [.0001, 1, 3, 6]) for (const long of [5000, 12000]) for (const off of [0, 700, 1500]) {
+    const a = 12000 + off, b = a + long; let at = Infinity;
+    call((t) => (t > a && t < b ? low : 40), { to: b + 9000, from: b, each: (x) => { if (at === Infinity && x.line.level === 'face' && x.waiting < 300) at = x.now - b; } });
+    assert.ok(at < 5500, `${low} kbit/s for ${long / 1000} s: took ${at} ms`);
+  }
+});
+test('asking for more does not drown a line that stays weak', () => {
+  for (const kbps of [1, 3, 6]) {
+    const late = []; call((t) => (t < 12000 ? 40 : kbps), { from: 22000, each: (x) => late.push(x.waiting) });
+    late.sort((a, b) => a - b); assert.ok(late[late.length >> 1] < 1500, `${kbps} kbit/s: ${late[late.length >> 1]} ms waiting`);
+  }
+});
