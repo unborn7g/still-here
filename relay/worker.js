@@ -50,6 +50,8 @@ export default {
     if ((kind === 'c' || kind === 'm') && ID.test(id)) url.pathname = '/';
     const page = await env.SITE.fetch(new Request(url, { method: request.method, headers: request.headers })), out = new Response(page.body, page);
     for (const [k, v] of Object.entries(HEADERS)) if (k !== 'x-robots-tag' || kind) out.headers.set(k, v);
-    return out;
+    if (kind === 'face') out.headers.set('cache-control', 'public, max-age=604800');         // the face tracker is big: fetch it once
+    if (!(out.headers.get('content-type') ?? '').includes('text/html')) return out;
+    return new HTMLRewriter().on('meta[property="og:image"]', { element: (e) => { e.setAttribute('content', `${new URL(request.url).origin}/card.png`); } }).transform(out);       // chat apps want the whole address
   },
 };

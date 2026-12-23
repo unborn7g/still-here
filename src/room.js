@@ -27,7 +27,7 @@ export class Room {
     const size = typeof data === 'string' ? data.length : data.byteLength;
     if (size > BIGGEST) return side.close(4009, 'too big');
     if (now - this.since > 1000) { this.since = now; this.count = 0; }
-    if (++this.count > 120) return;                                  // far more than a call ever needs
+    if (++this.count > 240) return;                                  // far more than a call ever needs
     this.touched = now;
     if (side === this.caller) {
       if (typeof data === 'string') {

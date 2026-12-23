@@ -12,7 +12,7 @@ import { events, LENGTH } from '../madeup/movement.js';
 
 const root = new URL('..', import.meta.url), at = (p) => fileURLToPath(new URL(p, root));
 const [kept, out] = process.argv.slice(2);
-const web = async (entry) => (await build({ entryPoints: [at(entry)], bundle: true, minify: true, format: 'esm', write: false, target: 'es2022', logLevel: 'warning' })).outputFiles[0].text.replaceAll('</script', '<\\/script');
+const web = async (entry) => (await build({ entryPoints: [at(entry)], bundle: true, minify: true, format: 'esm', write: false, target: 'es2022', external: ['node:module'], logLevel: 'warning' })).outputFiles[0].text.replaceAll('</script', '<\\/script');
 const font = (n) => `data:font/woff2;base64,${fs.readFileSync(at(`phone/fonts/${n}.woff2`)).toString('base64')}`;
 // With no script given, the page loads its own file instead.
 const page = (file, script, before = '') => fs.readFileSync(at(file), 'utf8')
@@ -29,6 +29,12 @@ else {
   const made = {
     'index.html': page('phone/index.html', phone), 'sound.js': await web('src/sound.js'), 'demo.still': demo,
   };
+  // Only the hosted page can use the phone's camera, so only it carries the face tracker and the spare voice encoder.
+  const kit = 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal', hostedOnly = {
+    'spare.js': await web('src/spare.js'), 'face/worker.js': await web('phone/face/worker.js'), 'face/face.task': fs.readFileSync(at('phone/face/face.task')),
+    'face/loader.js': fs.readFileSync(at(`${kit}.js`)), 'face/face.wasm': fs.readFileSync(at(`${kit}.wasm`)), 'card.png': fs.readFileSync(at('phone/card.png')),
+  };
+  fs.mkdirSync(at('dist/site/face')); for (const [name, body] of Object.entries(hostedOnly)) { fs.writeFileSync(at(`dist/site/${name}`), body); console.log(`dist/site/${name}: ${kb(Buffer.from(body))}`); }
   for (const [name, body] of Object.entries(made)) { fs.writeFileSync(at(`dist/site/${name}`), body); console.log(`dist/site/${name}: ${kb(Buffer.from(body))}`); }
   fs.writeFileSync(at('dist/demo.html'), page('phone/index.html', phone, holding(demo)));
   const type = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', still: 'application/octet-stream' };

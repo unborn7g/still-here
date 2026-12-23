@@ -13,7 +13,7 @@ body{margin:0;height:100vh;background:var(--night);color:var(--cream);font:18px/
 #picture{position:relative;overflow:hidden;background:var(--sky)}
 #picture canvas{position:absolute;inset:0;width:100%;height:100%}
 #real{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .8s}#picture.video #real{opacity:1}#picture #cam{inset:0 auto auto 0;transform-origin:0 0}#real::after{content:"";position:absolute;inset:0;background:linear-gradient(#170f3899,transparent 20%)}#picture.video #tag{color:var(--cream)}
-#tag{position:absolute;left:34px;top:30px;color:var(--text);margin:0;max-width:44ch;font-size:20px;line-height:1.3}
+summary{cursor:pointer;color:var(--dim)}details[open] summary{margin-bottom:12px}#tag{position:absolute;left:34px;top:30px;color:var(--text);margin:0;max-width:44ch;font-size:20px;line-height:1.3}
 #words{position:absolute;inset:auto 0 0;padding:90px 32px 40px;text-align:center;color:var(--cream)}
 #words p{margin:0}#words b{display:block;font:900 clamp(46px,6.500vw,96px)/.95 Display,system-ui;letter-spacing:-.03em}
 #words span{color:var(--cream);font-size:20px}
@@ -56,11 +56,35 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
 .net{display:flex;justify-content:space-between;gap:16px}#rate{font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap}
 #kept{list-style:none;margin:0;padding:0;display:grid;gap:10px}#kept li{display:flex;gap:16px;align-items:baseline}#kept span{margin-right:auto}#kept button,#kept a{color:var(--gold)}
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--cream);color:var(--night);border-radius:99px;padding:12px 22px}
+/* in a call: they fill the window, you sit in the corner, the details slide in */
+#them{position:fixed;inset:0;overflow:hidden;background:var(--sky)}#them>canvas{position:absolute;inset:0;width:100%;height:100%}
+#them .soft,#them .real{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .8s}#them.video .soft,#them.video .real{opacity:1}
+#them .soft canvas{position:absolute;inset:-8%;width:116%;height:116%;filter:blur(28px) brightness(.55)}
+#them .real video{position:absolute;left:0;top:0;max-width:none;object-fit:fill;transform-origin:0 0}
+#them::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#170f3899,transparent 20%,transparent 72%,#170f38bb);opacity:0;transition:opacity .8s}#them.video::after{opacity:1}
+#them header{position:absolute;left:34px;top:28px;z-index:2;color:var(--text);transition:color .3s;max-width:46vw}#them.video header{color:var(--cream)}
+#them h1{font-size:34px;overflow-wrap:anywhere}#them header p{margin:6px 0 0;font-size:17px}
+#them .words{position:absolute;inset:auto 0 0;padding:120px 32px 128px;text-align:center;color:var(--cream);opacity:0;transition:opacity .35s;background:linear-gradient(transparent,var(--shirt) 60%)}#them .words.on{opacity:1}
+#them .words p{margin:0 0 4px;font-size:21px}#them .words b{display:block;font:900 clamp(56px,8vw,124px)/.95 Display,system-ui;letter-spacing:-.04em}#them .words span{display:block;margin-top:10px;font-size:21px}
+#bar{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:4;transition:left .35s;display:flex;gap:10px;background:#170f38e6;border-radius:30px;padding:10px}
+#bar button{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 20px;border-radius:22px;background:var(--line);color:var(--cream);white-space:nowrap}
+#bar svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.slash{opacity:0}[aria-pressed=true]>svg .slash{opacity:1}
+#bar button[aria-pressed=true]{background:var(--cream);color:var(--night)}#bar #barend{background:var(--coral);color:var(--night)}
+body.incall{display:block}
+.incall #picture{position:fixed;z-index:3;right:28px;top:28px;width:clamp(200px,21vw,330px);aspect-ratio:4/3;border-radius:26px;box-shadow:0 0 0 4px #170f3833,0 14px 40px #170f3866;transition:right .35s}
+.incall #picture>canvas,.incall #picture #real{transform:scaleX(-1)}
+.incall #tag{left:0;right:0;top:auto;bottom:0;max-width:none;font-size:15px;line-height:1.2;text-align:center;padding:22px 12px 12px;color:var(--cream);background:linear-gradient(transparent,#170f38dd 50%)}.incall #tag:empty{display:none}
+.incall #words{display:none}.incall #picture.faint>canvas,.incall #picture.faint #real{filter:saturate(.25) brightness(.6)}
+.incall main{position:fixed;z-index:3;right:0;top:0;bottom:0;width:min(480px,100vw);background:var(--night);padding:34px 30px 40px;transform:translateX(100%);visibility:hidden;transition:transform .35s,visibility .35s;align-content:start}
+.incall.details main{transform:none;visibility:visible}.incall.details #bar{left:calc(50% - 240px)}.incall.details #picture{right:508px}
+@media (max-width:1100px){#bar button span{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
 @media (max-width:900px){body{grid-template-columns:1fr;grid-template-rows:44vh minmax(0,1fr)}main{padding:24px}#picture{min-height:0}}
 @media (max-height:760px){main{padding-block:26px;gap:18px}}
 </style>
 </head>
 <body>
+<div id="them" hidden><canvas role="img" aria-label="The person you're calling"></canvas><div class="soft"><canvas id="soft" width="32" height="24"></canvas></div><div class="real"><video id="themv" autoplay muted playsinline></video></div><header><h1 id="themname"></h1><p id="themline"></p></header><div class="words" aria-live="polite"><p class="over"></p><b class="big"></b><span class="small"></span></div></div>
 <div id="picture"><canvas id="canvas" role="img" aria-label="The drawing they see"></canvas><div id="real"><canvas id="cam"></canvas></div><p id="tag"></p><div id="words" hidden><p id="over"></p><b id="big"></b><span id="small"></span></div></div>
 <main>
   <div id="bad" role="alert" hidden><p id="badtext"></p><p id="badmore" style="font-size:14px"></p></div>
@@ -69,8 +93,9 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
     <p>A video call that doesn't drop. When their network gets too weak for your face, a drawing that moves as you do takes over.</p>
     <label class="field">Your name<input id="name" type="text" maxlength="24" autocomplete="off" placeholder="What they call you"></label>
     <div id="hair" role="group" aria-label="Hair"></div>
-    <div id="you"><button class="chip" id="glasses">glasses</button><button class="chip" id="beard">beard</button></div>
+    <div id="you"></div>
     <label class="field" id="keyfield">Your Presage key<input id="key" type="password" autocomplete="off" placeholder="Paste it here. It stays on this computer."></label>
+    <details id="where"><summary id="wheresum"></summary><label class="field">Your Still Here web address<input id="relay" type="text" autocomplete="off" spellcheck="false" placeholder="still-here.yourname.workers.dev"></label><p class="dim">With this, your link opens on any phone, anywhere. Without it, only on this Wi-Fi.</p></details>
     <button class="pill" id="start">Turn on the camera</button>
     <p class="dim" id="cost">Uses about 2 Presage credits a minute while the camera is on.</p>
   </section>
@@ -80,6 +105,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
   </section>
   <section id="on" hidden style="gap:26px">
     <section><h1 id="who"></h1><p id="hint"></p></section>
+    <label class="field" id="themfield">Who are you calling?<input id="themin" type="text" maxlength="24" autocomplete="off" placeholder="Their name, just for your screen"></label>
     <section id="share"><div id="qr" aria-hidden="true"></div><section><p id="link"></p><div class="row"><button class="quiet" id="copy">Copy link</button><button class="quiet" id="whatsapp">WhatsApp</button></div><p class="dim" id="nearby"></p></section></section>
     <section><h2 id="senthead">What leaves this laptop</h2>
       <ul id="sent">
@@ -92,9 +118,16 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
     <section id="network" hidden><div class="net"><label for="cap" id="netword"></label><span id="rate"></span></div>
       <input type="range" id="cap" min="0" max="1000" value="1000" aria-label="Pretend their network is weaker"><p class="dim" id="caption">Drag to pretend their network is weaker.</p></section>
     <div class="row"><button class="quiet" id="keep">Keep the last minute</button><button class="end" id="stop">End call</button></div>
+    <p class="dim">A kept minute holds only your voice and readings. Nothing of theirs is ever kept.</p>
   </section>
   <section id="keptbox" hidden><h2>Kept minutes</h2><p class="dim" id="keptnote"></p><ul id="kept"></ul></section>
 </main>
+<nav id="bar" aria-label="Call" hidden>
+  <button id="barmic" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg><span id="barmictext">Mute</span></button>
+  <button id="barcam" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 11l6-3.500v9L15 13z"/><path class="slash" d="M4 4l16 16"/></svg><span id="barcamtext">Video off</span></button>
+  <button id="barmore" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Details</span></button>
+  <button id="barend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1.500v-2.500a11 11 0 0 0-6 0v2.500L5 17z"/></svg><span>End call</span></button>
+</nav>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="window.js"></script>
 </body></html>

@@ -6,9 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { WebSocketServer } from 'ws';
-import { ACK, Line, TALK } from '../src/line.js';
+import { ACK, BUNDLE, Line, THEIRS, ackFor, readAck } from '../src/line.js';
 import { pack } from '../src/recording.js';
 import { newId } from '../src/room.js';
+import { FILM, FILMED } from '../src/film.js';
 import { shrink } from './picture.js';
 import { relay } from './relay.js';
 import { startPretend } from './pretend.js';
@@ -25,12 +26,17 @@ function key() {
   if (settings.key || process.env.PRESAGE_API_KEY) return settings.key || process.env.PRESAGE_API_KEY;
   try { const k = fs.readFileSync(path.join(folder, 'renderer.js'), 'utf8').match(/^\s*const API_KEY\s*=\s*['"`]([^'"`]*)['"`]/m)?.[1]?.trim(); return k && k !== 'YOUR_API_KEY_HERE' ? k : ''; } catch { return ''; }
 }
+// People paste addresses in all shapes. Keep the part that matters.
+function address(text) {
+  const t = text.trim(); if (!t) return '';
+  try { const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`); if (!u.hostname.includes('.') && u.hostname !== 'localhost') throw 0; return u.origin; } catch { throw new Error('That doesn\'t look like a web address.'); }
+}
 const lan = () => Object.entries(os.networkInterfaces()).flatMap(([n, l]) => (l ?? []).map((i) => ({ ...i, n }))).filter((i) => i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254') && !/virtual|vethernet|vmware|wsl|loopback/i.test(i.n))[0]?.address;
 const hosted = () => (process.env.STILL_HERE_RELAY ?? settings.relay ?? '').replace(/\/+$/, '');
 const base = () => hosted() || `http://127.0.0.1:${NEAR}`;
 
 let stage = 'setup', camera = null, t0 = 0, hint = '', trouble = '', detail = '', startedAt = 0, aloneSince = 0;
-let ws = null, room = '', secret = '', session = '', phone = { here: false, answered: false }, tries = 0, relayOk = false, relayProblem = '';
+let ws = null, room = '', secret = '', session = '', phone = { here: false, answered: false }, them = '', phoneAt = 0, owed = null, owedAt = 0, ackAt = 0, tries = 0, relayOk = false, relayProblem = '';
 let line = null, kept = [], muted = false, heartHidden = false, page = null, lastKept = null, gotAt = 0, pictureAt = 0;
 const clock = () => Date.now() - t0;
 
@@ -75,7 +81,7 @@ async function stop(text = '', more = '') {
   if (text) console.log(`${text}\n  ${more}`);
   if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'bye' }));
   const old = ws; ws = null; setTimeout(() => old?.close(), 300); phone = { here: false, answered: false }; relayOk = false;
-  room = secret = ''; tell(); await c?.stop();
+  room = secret = them = ''; owed = null; tell(); await c?.stop();
 }
 
 function connect() {
@@ -87,20 +93,25 @@ function connect() {
     if (me !== ws) return; gotAt = Date.now();
     if (typeof data !== 'string') {
       const b = new Uint8Array(data);
-      if (b[0] === ACK && b.length === 3) { line.now = clock(); line.ack((b[1] << 8) | b[2]); }
-      else if (b[0] === TALK && b.length > 6) page?.send(b);
+      if (!phone.answered) return; phoneAt = gotAt;
+      if (b[0] === ACK && b.length === 4) { line.now = clock(); line.ack(...readAck(b)); }
+      else if (b[0] === FILM || b[0] === FILMED) page?.send(b);
+      else if (b[0] === BUNDLE && b.length >= 3) { owed = (b[1] << 8) | b[2]; owedAt = Date.now(); const copy = b.slice(); copy[0] = THEIRS; page?.send(copy); }
       return;
     }
     if (data === 'pong') return;
     let m; try { m = JSON.parse(data); } catch { return; }
-    if (m.type === 'phone') { phone.here = m.here; if (!m.here) { phone.answered = false; line.leave(); } }
-    else if (m.type === 'answer') { phone = { here: true, answered: true, video: false, since: phone.since ?? Date.now() }; line.now = clock(); line.join(); page?.send(JSON.stringify({ type: 'answered' })); }
+    if (m.type === 'phone') { phone.here = m.here; if (!m.here) { phone.answered = phone.video = false; line.leave(); } }
+    else if (m.type === 'answer') { const back = phone.incall && phone.me?.session === m.me?.session; phoneAt = gotAt; owed = null;
+      phone = { here: true, answered: true, incall: true, video: false, me: m.me ?? null, since: phone.since ?? Date.now() }; line.now = clock(); line.join(); page?.send(JSON.stringify({ type: 'answered', back })); }
+    else if (m.type === 'me') { if (phone.incall) phone.me = m; phoneAt = gotAt; }
+    else if (m.type === 'rtc' && m.way === 'up') { if (phone.answered) page?.send(JSON.stringify(m)); return; }
     else if (m.type === 'rtc') { if ('seeing' in m) { phone.video = !!m.seeing; if (phone.video) line.sharing = true; } page?.send(JSON.stringify(m)); if (!('seeing' in m)) return; }
-    else if (m.type === 'hung') { phone.answered = false; phone.since = undefined; line.leave(); }
+    else if (m.type === 'hung') { phone = { here: phone.here, answered: false }; line.leave(); page?.send(JSON.stringify({ type: 'hung' })); }
     tell();
   };
   me.onerror = () => { relayProblem = hosted() ? 'Can\'t reach the relay. Trying again.' : 'The link isn\'t ready. Trying again.'; };
-  me.onclose = () => { if (me !== ws) return; relayOk = false; phone.here = phone.answered = false; line?.leave(); tell(); if (camera) setTimeout(connect, Math.min(8000, 500 * 1.7 ** tries++)); };
+  me.onclose = () => { if (me !== ws) return; relayOk = false; phone.here = phone.answered = phone.video = false; line?.leave(); tell(); if (camera) setTimeout(connect, Math.min(8000, 500 * 1.7 ** tries++)); };
 }
 const hello = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'hello', name: settings.name || 'Someone', look: settings.look, session, madeUp: PRETEND })); };
 
@@ -126,8 +137,8 @@ async function forget(id) {
 const linkBase = () => hosted() || `http://${lan() ?? 'localhost'}:${NEAR}`;
 function state() {
   return {
-    type: 'state', stage, hint, trouble, detail, practice: PRETEND, hasKey: PRETEND || !!key(), name: settings.name, look: settings.look,
-    link: camera ? `${linkBase()}/c/${room}` : '', hosted: !!hosted(), relayOk, relayProblem, phone, muted, heartHidden, video: settings.video && !PRETEND,
+    type: 'state', stage, hint, trouble, detail, them, quiet: phone.incall ? Date.now() - phoneAt : 0, practice: PRETEND, hasKey: PRETEND || !!key(), name: settings.name, look: settings.look,
+    link: camera ? `${linkBase()}/c/${room}` : '', hosted: !!hosted(), relay: settings.relay, relayOk, relayProblem, phone, muted, heartHidden, video: settings.video && !PRETEND,
     waited: camera ? Math.round((Date.now() - startedAt) / 1000) : 0,
     net: line && phone.answered ? { level: line.level, kbps: line.speed, using: line.using, sent: line.sentBytes, late: Math.round(line.backlog()) } : null,
     cap: line && line.cap !== Infinity ? line.cap : null,
@@ -141,21 +152,25 @@ async function order(m) {
     if (typeof m.name === 'string') settings.name = m.name.trim().slice(0, 24);
     if (m.look) settings.look = { hair: String(m.look.hair), skin: Number(m.look.skin) || 0, glasses: !!m.look.glasses, beard: !!m.look.beard };
     if (m.key) settings.key = String(m.key).trim();
-    if (typeof m.relay === 'string') settings.relay = m.relay.trim();
+    if (typeof m.relay === 'string') settings.relay = address(m.relay);
     save(); hello();
-  } else if (m.do === 'start') await start();
+  } else if (m.do === 'them') them = String(m.name).trim().slice(0, 24);
+  else if (m.do === 'start') await start();
   else if (m.do === 'stop') await stop();
   else if (m.do === 'mute') muted = !!m.on;
   else if (m.do === 'hideHeart') { heartHidden = !!m.on; if (line) { line.sender.heartHidden = heartHidden; line.sender.beats = []; line.sender.hurry = true; } if (heartHidden) kept = kept.filter((e) => e.kind !== 'beat'); }
   else if (m.do === 'video') { settings.video = !!m.on; save(); }
-  else if (m.do === 'rtc') { if ('picture' in m.message) line.sharing = !!m.message.picture; if (ws?.readyState === 1 && phone.answered) ws.send(JSON.stringify({ ...m.message, type: 'rtc' })); return; }
+  else if (m.do === 'rtc') { if (!m.message.way && 'picture' in m.message) line.sharing = !!m.message.picture; if (ws?.readyState === 1 && phone.answered) ws.send(JSON.stringify({ ...m.message, type: 'rtc' })); return; }
   else if (m.do === 'cap' && line) line.cap = m.kbps === null ? Infinity : Number(m.kbps);
   else if (m.do === 'keep') await keep();
   else if (m.do === 'forget') await forget(m.id);
   tell();
 }
 
-setInterval(() => { if (line && camera) line.tick(clock()); }, 30);
+setInterval(() => {
+  if (line && camera) line.tick(clock());
+  if (owed !== null && Date.now() - ackAt >= 240 && ws?.readyState === 1) { ws.send(ackFor(owed, Date.now() - owedAt)); owed = null; ackAt = Date.now(); }       // tells the phone what got here
+}, 30);
 setInterval(() => {
   tell();
   if (!camera) return;
@@ -178,8 +193,9 @@ server.on('upgrade', (req, socket, head) => {
     if (session) page.send(JSON.stringify({ type: 'session', session })); if (line) { line.sender.again(line.now); }
     s.on('message', (data, binary) => {
       if (binary) {                 // your voice: when it started, then the sound
-        if (!camera || muted || data.length < 9) return;
-        event({ kind: 'voice', t: data.readDoubleLE(0) - t0, piece: new Uint8Array(data.subarray(8)) }); return;
+        if (data[0] === FILM || data[0] === FILMED) { if (phone.answered && ws?.readyState === 1 && ws.bufferedAmount < 60_000) ws.send(data); return; }
+        if (!camera || muted || data.length < 10) return;
+        event({ kind: 'voice', t: data.readDoubleLE(1) - t0, piece: new Uint8Array(data.subarray(9)) }); return;
       }
       let m; try { m = JSON.parse(data); } catch { return; }
       order(m).catch((err) => { page?.send(JSON.stringify({ type: 'oops', text: err.message })); tell(); });

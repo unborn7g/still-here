@@ -11,6 +11,7 @@ export class Sender {
   face = new FaceEncoder();
   frames = []; breaths = []; beats = [];
   present = null; heartHidden = false; talking = false; steady = false;
+  own = false; rate = 30; firstAt = 0;      // own: the phone's tracker, which keeps its own uneven time
   frameAt = -Infinity; pulseAt = null; statusAt = -Infinity;
 
   // send(bytes, layer) hands a packet to the network. drop(layers) throws away ones still waiting.
@@ -26,7 +27,7 @@ export class Sender {
   }
   carries(layer) { return this.kbps >= (this.needs[layer] ?? Infinity); }
   useVoice(on) { this.needs = on ? WITH_VOICE : NEEDS; }
-  get smooth() { return this.carries('smoothFace'); }
+  get smooth() { return this.carries('smoothFace') && this.rate >= 13; }
 
   take(e) {
     if (e.kind === 'status') return this.status(e);
@@ -68,14 +69,15 @@ export class Sender {
 
   takeFace({ t, points, talking }) {
     if (!this.carries('face')) return;
-    const gap = this.smooth ? 66 : 133;
+    const gap = this.smooth ? 66 : this.own && this.carries('smoothFace') ? 100 : 133;
     if (t - this.frameAt < gap - 8) return;
     if (this.backlog() > 700) { this.frames = []; return; }
     if (t - this.frameAt > gap * 3) this.frames = [];
-    this.frameAt = t; this.talking = !!talking;
+    this.frameAt = t; this.talking = !!talking; if (!this.frames.length) this.firstAt = t;
     this.frames.push(points);
     if (this.frames.length < (this.smooth ? 3 : 2)) return;
-    this.send(this.face.encode({ t, step: gap, frames: this.frames, talking: this.talking }), 'face');
+    const step = this.own ? Math.max(30, Math.min(400, (t - this.firstAt) / (this.frames.length - 1))) : gap;
+    this.send(this.face.encode({ t, step, frames: this.frames, talking: this.talking }), 'face');
     this.frames = [];
   }
 

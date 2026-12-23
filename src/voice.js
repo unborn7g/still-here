@@ -6,31 +6,38 @@ const WORKLET = `registerProcessor('listen', class extends AudioWorkletProcessor
   process(inputs) { const x = inputs[0][0]; if (!x) return true;
     for (let i = 0; i < x.length; i++) { this.buf[this.n++] = x[i]; if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice()); this.n = 0; } } return true; } })`;
 
-export const canListen = () => !!(globalThis.isSecureContext && globalThis.AudioEncoder && globalThis.AudioWorkletNode && navigator.mediaDevices?.getUserMedia);
+export const canListen = () => !!(globalThis.isSecureContext && globalThis.AudioWorkletNode && navigator.mediaDevices?.getUserMedia);
+export const HEAR = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+const OPUS = { codec: 'opus', sampleRate: 48000, numberOfChannels: 1, bitrate: 8000, bitrateMode: 'variable', opus: { application: 'voip', signal: 'voice', frameDuration: VOICE_STEP * 1000, complexity: 9, usedtx: true } };
 
 // Turns the microphone into small Opus pieces. onPiece(startTime, bytes) with the time in Date.now() terms.
 export class Microphone {
   muted = false; loud = 0; queue = [];
-  constructor(onPiece) { this.onPiece = onPiece; }
-  async start() {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  // spare(): loads an encoder for browsers that don't have one built in, such as older iPhones
+  constructor(onPiece, spare = null) { this.onPiece = onPiece; this.spare = spare; }
+  async start(stream = null) {
+    this.stream = stream ?? await navigator.mediaDevices.getUserMedia({ audio: HEAR });
     this.ctx = new AudioContext({ sampleRate: 48000 });
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
     await this.ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
-    this.encoder = new AudioEncoder({
+    const built = globalThis.AudioEncoder && await AudioEncoder.isConfigSupported(OPUS).then((r) => r.supported, () => false);
+    if (!built) { if (!this.spare) throw new Error('This browser can\'t send a voice.'); this.own = await this.spare(); }
+    else this.encoder = new AudioEncoder({
       output: (chunk) => { const at = this.queue.shift(); const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); if (at !== null && at !== undefined && b.length > 3) this.onPiece(at, b); },
       error: (e) => { console.error(e); this.stop(); this.onFail?.(e); },
     });
-    this.encoder.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1, bitrate: 8000, bitrateMode: 'variable', opus: { application: 'voip', signal: 'voice', frameDuration: VOICE_STEP * 1000, complexity: 9, usedtx: true } });
+    this.encoder?.configure(OPUS);
     const node = new AudioWorkletNode(this.ctx, 'listen', { numberOfOutputs: 0 });
     this.ctx.createMediaStreamSource(this.stream).connect(node);
     let stamp = 0, quiet = 99;
     node.port.onmessage = ({ data }) => {
-      if (this.encoder.state !== 'configured') return;
+      if (!this.own && this.encoder.state !== 'configured') return;
       let sum = 0; for (const v of data) sum += v * v;
       const rms = Math.sqrt(sum / data.length); this.loud = Math.max(rms, this.loud * .8);
       quiet = rms > .006 ? 0 : quiet + 1;                          // half a second after the last sound, stop sending
-      this.queue.push(this.muted || quiet > 8 ? null : Date.now() - VOICE_STEP);
+      const at = this.muted || quiet > 8 ? null : Date.now() - VOICE_STEP;
+      if (this.own) { const b = this.own(data); if (at !== null && b.length > 3) this.onPiece(at, b); return; }
+      this.queue.push(at);
       const sound = new AudioData({ format: 'f32', sampleRate: 48000, numberOfFrames: data.length, numberOfChannels: 1, timestamp: stamp, data });
       stamp += VOICE_STEP * 1000; this.encoder.encode(sound); sound.close();
     };
@@ -43,9 +50,10 @@ export class Speaker {
   end = 0; next = null; playing = new Set();
   constructor() {                   // make one inside a tap, or phones stay silent
     this.ctx = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)();
-    try { navigator.audioSession.type = 'playback'; } catch { /* iPhones only */ }
+    this.route(false);
     this.ctx.resume();
   }
+  route(talking) { try { navigator.audioSession.type = talking ? 'play-and-record' : 'playback'; } catch { /* iPhones only */ } }
   async load(Decoder) { const d = new Decoder({ channels: 1, streamCount: 1, coupledStreamCount: 0, channelMappingTable: [0] }); await d.ready; this.decoder = d; return this; }
   // wait: ms from now until this should be heard
   play({ t, pieces, wait }) {

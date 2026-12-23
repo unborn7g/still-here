@@ -2,7 +2,7 @@
 
 A call that shows you're there when the network can't carry video.
 
-You call from a laptop. The other person opens a link on their phone and sees you on video. When their network gets too weak for video, the call doesn't freeze or drop. You turn into a living drawing that moves as you do, and when the network recovers, the video comes back.
+You call from a laptop. The other person taps a link on their phone and you see each other on video. When the network gets too weak for video, the call doesn't freeze or drop. Each of you turns into a living drawing that moves as you do, and when the network recovers, the video comes back.
 
 | Their network | What reaches them |
 |---|---|
@@ -11,6 +11,8 @@ You call from a laptop. The other person opens a link on their phone and sees yo
 | Weaker | Your breathing |
 | Almost nothing | Your heartbeat, and the words "still here" |
 | Nothing, or you left the camera | The drawing stops, and the phone says how long ago it last heard from you |
+
+It works the other way too. When their network is weak, you get their voice and a drawing that moves with their face, then the words "still here", then how long ago you last heard from them. Their phone finds the face points itself. You don't get their breathing or heartbeat, because those need Presage, which runs on the laptop.
 
 The light follows the network. It's bright day while your face gets through, sunset when only your breathing does, and night when all that's left is your heartbeat.
 
@@ -34,11 +36,15 @@ You need a webcam, steady internet on the laptop, and a [Presage](https://physio
 1. Run `npm start`.
 2. Type your name, paste your key and pick your hair. The key stays on this computer, in `still-here-settings.json`, which is kept out of the repository.
 3. Turn on the camera. Presage can take half a minute to start.
-4. Send the link. When they answer, they hear you and see the drawing.
+4. Send the link. When they answer, they fill your screen and you move to a small box in the corner. The box shows what is reaching them.
 
 The call uses about 2 Presage credits a minute while the camera is on. It stops by itself after 10 minutes with nobody on it.
 
-Without a hosted relay, the link works only on the same Wi-Fi, and the phone can listen but not talk back, because phones allow the microphone only on secure pages. `wrangler.toml` holds the setup for hosting the relay on Cloudflare. Put its address in `STILL_HERE_RELAY`.
+## Make the link work anywhere
+
+Without a hosted relay, the link works only on the same Wi-Fi, and the other person can see and hear you but not talk back, because phones allow the camera and microphone only on secure pages.
+
+`wrangler.toml` holds the setup for Cloudflare's free plan. Build with `npm run build`, deploy with `npx wrangler deploy`, and put the address you get in the app, under your name and hair. The Presage key never goes there.
 
 ## How it works
 
@@ -46,7 +52,8 @@ Without a hosted relay, the link works only on the same Wi-Fi, and the phone can
 2. `src/readings.js` decides what to believe. A face that never moves is not a person, and a chest line is held back while you talk or shift about.
 3. `src/line.js` watches how fast the phone confirms what it got, and sends only what fits.
 4. The phone draws what arrived. The laptop draws the same packets, so you see what they see.
-5. `src/video.js` sends real video straight to the phone while it fits. The phone shows it only while pictures really arrive, and the drawing runs underneath the whole time, so the switch takes about a second.
+5. `src/video.js` sends real video straight between the two while it fits. If they can't connect directly, `src/film.js` sends a smaller video through the relay. Video shows only while pictures really arrive, and the drawing runs underneath the whole time, so the switch takes about a second.
+6. On the phone, `src/tracker.js` finds the face points with MediaPipe. They travel back through the same steps.
 
 | Folder | What it does |
 |---|---|
@@ -61,10 +68,12 @@ Without a hosted relay, the link works only on the same Wi-Fi, and the phone can
 
 - The camera and microphone turn on only when you press the button. Closing the window or ending the call turns them off.
 - Presage's SDK processes the camera, and contacts Presage's servers during the call. Its optional telemetry is turned off here.
-- While their network can carry it, the other person sees your camera picture. The video goes straight from your laptop to their phone, encrypted, and nothing stores it. You can turn it off and send only the drawing. To find each other, both devices ask Cloudflare's STUN server for their internet address, and each learns the other's.
+- The other person's phone asks before using its camera and microphone. The call still works if they say no. Presage never gets their picture: their face points are worked out on their own phone.
+- While the network can carry it, you see each other's camera picture. The video goes straight between the two devices, encrypted. If they can't connect directly, it goes through the relay instead, encrypted on the way there and back but readable by the relay. Nothing stores it. Either of you can turn it off.
+- To find each other, both devices ask Cloudflare's STUN server for their internet address, and each learns the other's.
 - The other person also gets face points, breathing, heartbeat times and your voice. The laptop shows which of these are being sent. You can hide the heartbeat and mute the voice.
 - The relay passes a call along and doesn't store it.
-- The laptop holds the last minute in memory. The last minute is your voice and readings, never video. It's saved only if you press **Keep the last minute**. Then anyone with the link can play it, voice included, until you press **Delete**.
+- The laptop holds the last minute in memory. The last minute is your voice and readings, never video, and never anything of the other person's. It's saved only if you press **Keep the last minute**. Then anyone with the link can play it, voice included, until you press **Delete**.
 
 This is not a medical device. Don't use it to judge anyone's health.
 

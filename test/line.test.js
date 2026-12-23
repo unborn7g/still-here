@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Line, ackFor, unbundle } from '../src/line.js';
+import { Line, ackFor, readAck, unbundle } from '../src/line.js';
 import { Receiver } from '../src/receiver.js';
 import { pack, unpack } from '../src/recording.js';
 import { events } from '../madeup/movement.js';
@@ -59,4 +59,36 @@ test('a kept minute keeps the voice too', () => {
   const v = back.events.filter((e) => e.kind === 'voice'); assert.equal(v.length, speech.length);
   assert.deepEqual([...v[100].piece], [...speech[100].piece]);
   console.log(`   one minute with voice: ${(file.length / 1024).toFixed(0)} KB`);
+});
+
+test('answers that wait before leaving are not mistaken for a slow network', () => {
+  const pipe = [], back = []; let owed = null, owedAt = 0, ackAt = 0, i = 0, low = 0, n = 0;
+  const line = new Line((m) => pipe.push({ m, at: line.now + 150 })); line.now = 0; line.join();
+  for (let now = 0; now < 40000; now += 10) {
+    while (i < ALL.length && ALL[i].t <= now) line.take(ALL[i++]);
+    line.tick(now);
+    while (pipe.length && pipe[0].at <= now) { owed = unbundle(pipe.shift().m).seq; owedAt = now; }
+    if (owed !== null && now - ackAt >= 1200) { back.push({ at: now + 150, b: ackFor(owed, now - owedAt) }); owed = null; ackAt = now; }
+    while (back.length && back[0].at <= now) line.ack(...readAck(back.shift().b));
+    if (now > 12000) { n++; if (line.level !== 'face') low++; }
+  }
+  assert.ok(low / n < .05, `dropped below the face ${(low / n * 100).toFixed(0)}% of the time on a perfect network`);
+});
+
+test('someone with only a microphone still gets heard', () => {
+  const pipe = [], back = [], out = new Receiver(); let i = 0, first = null;
+  const line = new Line((m) => pipe.push({ m, at: line.now + 120 })); line.now = 0; line.join();
+  for (let now = 0; now < 20000; now += 10) {
+    while (i < speech.length && speech[i].t <= now) line.take(speech[i++]);
+    line.tick(now);
+    while (pipe.length && pipe[0].at <= now) { const { seq, packets } = unbundle(pipe.shift().m); for (const p of packets) { out.accept(p, now); first ??= now; } back.push({ at: now + 120, seq }); }
+    while (back.length && back[0].at <= now) line.ack(back.shift().seq);
+  }
+  assert.ok(first !== null && first < 6000, `first heard at ${first}`);
+});
+
+test('a sudden drop to a trickle settles on "still here" instead of flickering', () => {
+  let silent = 0, n = 0;
+  call((t) => t < 15000 ? 900 : 3, { from: 32000, each: ({ seen }) => { n++; if (seen.level === 'silent') silent++; } });
+  assert.ok(silent / n < .1, `silent ${(silent / n * 100).toFixed(0)}% of the time`);
 });

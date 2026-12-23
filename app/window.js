@@ -1,18 +1,22 @@
 import qrcode from 'qrcode-generator';
 import { OpusDecoder } from 'opus-decoder';
-import { faceAt } from '../madeup/movement.js';
-import { Figure, HAIR, SKIN } from '../src/figure.js';
-import { BUNDLE, TALK, unbundle } from '../src/line.js';
+import { Figure } from '../src/figure.js';
+import { BUNDLE, THEIRS, unbundle } from '../src/line.js';
+import { FILM, FILMED } from '../src/film.js';
+import { SAMPLE, chooser } from '../src/looks.js';
 import { Opening, Receiver } from '../src/receiver.js';
 import { WITH_VOICE } from '../src/sender.js';
-import { LEAST, MOST, VideoOut, lineUp } from '../src/video.js';
+import { LEAST, MOST, VideoIn, VideoOut, lineUp } from '../src/video.js';
+import { View, ago } from '../src/view.js';
 import { Microphone, Speaker } from '../src/voice.js';
 import { HEAD, PICTURE } from './wire.js';
 
 const $ = (id) => document.getElementById(id);
 const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
-let s = null, ws, seenBy = new Receiver(), opening = new Opening(), figure = new Figure({ hair: 'short' }), before = null, mic = null, micTrouble = '', speaker = null, theirs = null, asked = '';
+let s = null, ws, seenBy = new Receiver(), opening = new Opening(), figure = new Figure({ hair: 'short' }), before = null, mic = null, micTrouble = '', speaker = null, asked = '';
+let theirs = new Receiver(), begin = new Opening(), theirSession = '';                  // what has arrived from the phone
 
+const post = (bytes) => { if (ws?.readyState === 1) ws.send(bytes); };
 const send = (o) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); };
 function connect() {
   ws = new WebSocket(`ws://${location.host}/`); ws.binaryType = 'arraybuffer'; const me = ws;
@@ -20,10 +24,11 @@ function connect() {
     if (typeof data === 'string') return heard(JSON.parse(data));
     const b = new Uint8Array(data);
     if (b[0] === BUNDLE) { for (const p of unbundle(b).packets) seenBy.accept(p, Date.now()); seenBy.takeVoice(Date.now()); }
-    else if (b[0] === TALK) talk(b);
+    else if (b[0] === THEIRS) { for (const p of unbundle(b).packets) try { theirs.accept(p, Date.now()); } catch (err) { console.warn(err); } }
     else if (b[0] === PICTURE) camera(b);
+    else if (b[0] === FILM) eyes.take(b); else if (b[0] === FILMED) video?.film?.got(b);
   };
-  ws.onclose = ({ code }) => { if (me !== ws) return; video?.close(); mic?.stop(); mic = null; for (const id of ['setup', 'starting', 'on', 'keptbox']) $(id).hidden = true; $('bad').hidden = false;
+  ws.onclose = ({ code }) => { if (me !== ws) return; video?.close(); eyes.close(); mic?.stop(); mic = null; document.body.classList.remove('incall', 'details'); $('them').hidden = $('bar').hidden = true; for (const id of ['setup', 'starting', 'on', 'keptbox']) $(id).hidden = true; $('bad').hidden = false;
     set('badtext', code === 4001 ? 'Still Here is open in another window.' : 'The black window was closed, so the camera is off.'); set('badmore', code === 4001 ? '' : 'Start it again, then refresh this page.'); };
 }
 
@@ -43,23 +48,37 @@ function track() {
 }
 function openVideo() {
   if (!s?.video || !globalThis.RTCPeerConnection) return;
-  video ??= new VideoOut(track(), (m) => send({ do: 'rtc', message: m }));
+  video ??= new VideoOut(track(), (m) => send({ do: 'rtc', message: m }), () => cam.canvas, post);
   video.restUntil = 0; video.wait = 5000; video.open().catch((err) => console.warn('video', err));
 }
 
-// The other person talking back
-function talk(b) {
-  if (!speaker) return;
-  const t = new DataView(b.buffer, b.byteOffset).getUint32(1), now = Date.now();
-  if (!theirs || Math.abs(t - theirs.last) > 60_000) theirs = { gap: Infinity, wait: 0 };
-  theirs.last = t; theirs.gap = Math.min(theirs.gap, now - t); theirs.wait = Math.max(now - theirs.gap - t + 60, theirs.wait * .995);
-  speaker.play({ t, pieces: [b.slice(5)], wait: t + theirs.wait - (now - theirs.gap) });
+// The person you're calling: their video when it gets through, their drawing when it doesn't.
+const them = new View($('them')), eyes = new VideoIn($('themv'), (m) => send({ do: 'rtc', message: { ...m, way: 'up' } }), post), soft = $('soft').getContext('2d', { alpha: false });
+let softAt = 0;
+function other(ms, now) {
+  const p = s.phone, me = p.me ?? {}, name = s.them || 'They', seen = begin.ease(theirs.look(now), now), real = eyes.look() && me.camera === 'on', quiet = s.quiet > 6000;
+  for (const h of theirs.takeVoice(now)) speaker?.play(h);
+  let say = null, line = real ? '' : 'Their network can\'t carry video';
+  const away = (over, t, small) => ({ over, big: ago(t), small });
+  if (!p.answered || quiet) { say = away(`Last heard from ${s.them || 'them'}`, s.quiet, 'Nothing is getting through.'); line = 'Trying to reach them'; }
+  else if (me.camera === 'asking') { say = { big: 'they answered', small: 'Waiting for them to allow the camera.' }; line = ''; }
+  else if (me.camera !== 'on') { say = { big: name === 'They' ? 'on the call' : name, small: me.mic === 'on' ? 'Their camera is off. You can hear them.' : me.camera === 'none' && me.mic === 'none' ? 'They can see and hear you. This link can\'t use their camera.' : 'Their camera is off.' }; line = ''; }
+  else if (seen.level === 'away' && me.tracker === 'ready') { const v = seen.layers.voice; say = away(`Last saw ${s.them || 'them'}`, seen.seenAgo ?? 0, v ? 'You can still hear them.' : 'Their camera can\'t see them.'); line = ''; }
+  else if (seen.level === 'silent' && me.tracker === 'ready') { say = away(`Last heard from ${s.them || 'them'}`, seen.heardAgo, 'Nothing is getting through.'); line = 'Trying to reach them'; }
+  else if (seen.level === 'face') line = 'Their network is weak, so this is a drawing that moves as they do';
+  else if (seen.level === 'pulse' && theirs.seenT !== undefined) { say = { big: 'still here', small: `${name === 'They' ? 'They\'re' : `${name} is`} there. The network is too weak for a picture.` }; line = ''; }
+  else { say = { big: Date.now() - (p.since ?? 0) < 6000 ? 'one moment' : 'connected', small: seen.layers.voice ? 'You can hear them. Their picture isn\'t through yet.' : 'Their picture isn\'t through yet.' }; line = ''; }
+  if (real) say = null;
+  const still = !p.answered || quiet ? { ...seen, level: 'silent', face: null, breath: null, beat: null, heartKnown: false } : seen;
+  them.draw(still, ms, { real, say, outline: me.camera !== 'on' }); set('themname', s.them || ''); set('themline', real ? '' : line);
+  if (real && now - softAt > 160) { softAt = now; soft.drawImage($('themv'), 0, 0, 32, 24); }
 }
 
 function heard(m) {
   if (m.type === 'session') { seenBy = new Receiver(); opening = new Opening(); figure = new Figure(s?.look ?? { hair: 'short' }); }
-  else if (m.type === 'answered') { seenBy = new Receiver(); opening = new Opening(); toast('They answered'); openVideo(); }
-  else if (m.type === 'rtc') video?.hear(m).catch((err) => console.warn('video', err));
+  else if (m.type === 'answered') { seenBy = new Receiver(); opening = new Opening(); if (!m.back) { theirs = new Receiver(); begin = new Opening(); them.fresh(); toast(`${s?.them || 'They'} answered`); } openVideo(); }
+  else if (m.type === 'hung') { eyes.close(); toast(`${s?.them || 'They'} left the call`); }
+  else if (m.type === 'rtc') (m.way === 'up' ? eyes.hear(m) : video?.hear(m))?.catch((err) => console.warn('video', err));
   else if (m.type === 'crowded') video?.rest();
   else if (m.type === 'oops') { toast(m.text); $('keep').disabled = false; }
   else if (m.type === 'state') { const old = s; s = m; paint(old); }
@@ -68,23 +87,10 @@ function heard(m) {
 let toastTimer; function toast(text) { set('toast', text); $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3500); }
 const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast('Link copied'); } catch { toast('Select the link and press Ctrl+C'); } };
 
-// Little heads to choose from
-for (const hair of HAIR) {
-  const b = document.createElement('button'), c = document.createElement('canvas'); b.className = 'head'; b.dataset.hair = hair; c.width = c.height = 168; b.append(c);
-  b.setAttribute('aria-label', { none: 'no hair', wrap: 'headwrap', short: 'short hair', long: 'long hair' }[hair] ?? hair); b.onclick = () => look({ hair }); $('hair').append(b);
-}
-SKIN.forEach((colour, skin) => { const b = document.createElement('button'); b.className = 'tone'; b.style.background = colour; b.dataset.skin = skin; b.setAttribute('aria-label', `skin ${skin + 1} of ${SKIN.length}`); b.onclick = () => look({ skin }); $('glasses').before(b); });
-let drawn = '';
-function heads() {
-  const now = JSON.stringify([s.look.skin, s.look.glasses, s.look.beard]); if (now === drawn) return; drawn = now;
-  for (const b of $('hair').children) {
-    const f = new Figure({ ...s.look, hair: b.dataset.hair }), c = b.firstChild.getContext('2d');
-    f.update({ level: 'face', face: SAMPLE, breath: null, beat: null, heartKnown: false }, 5000);
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 168, 168); c.setTransform(1.12, 0, 0, 1.12, -9, -36); f.draw(c, 166, 246);
-  }
-}
 const look = (change) => { s.look = { ...s.look, ...change }; send({ do: 'setup', look: s.look }); paint(s); };
-$('glasses').onclick = () => look({ glasses: !s.look.glasses }); $('beard').onclick = () => look({ beard: !s.look.beard });
+const paintLooks = chooser($('hair'), $('you'), look);
+$('relay').onchange = () => send({ do: 'setup', relay: $('relay').value });
+$('themin').oninput = () => send({ do: 'them', name: $('themin').value });
 $('name').onchange = () => send({ do: 'setup', name: $('name').value });
 $('start').onclick = async () => {
   if (!$('name').value.trim()) { $('name').focus(); return toast('Add your name first'); }
@@ -92,12 +98,14 @@ $('start').onclick = async () => {
   send({ do: 'setup', name: $('name').value, ...($('key').value.trim() ? { key: $('key').value } : {}) }); $('key').value = '';
   speaker ??= new Speaker(); if (!speaker.decoder) speaker.load(OpusDecoder);
   if (!mic) {
-    const m = new Microphone((at, piece) => { if (ws?.readyState !== 1) return; const out = new Uint8Array(8 + piece.length); new DataView(out.buffer).setFloat64(0, at, true); out.set(piece, 8); ws.send(out); });
+    const m = new Microphone((at, piece) => { if (ws?.readyState !== 1) return; const out = new Uint8Array(9 + piece.length); new DataView(out.buffer).setFloat64(1, at, true); out.set(piece, 9); ws.send(out); });
     try { await m.start(); mic = m; micTrouble = ''; } catch (err) { micTrouble = err.name === 'NotAllowedError' ? 'Microphone blocked' : 'No microphone'; }
   }
   send({ do: 'start' }); setTimeout(() => { $('start').disabled = false; }, 1500);
 };
-$('stop').onclick = $('cancel').onclick = () => { mic?.stop(); mic = null; speaker?.hush(); send({ do: 'stop' }); };
+$('barmore').onclick = () => { const on = document.body.classList.toggle('details'); $('barmore').setAttribute('aria-pressed', on); };
+$('barmic').onclick = () => $('mute').click(); $('barcam').onclick = () => $('videobutton').click();
+$('barend').onclick = $('stop').onclick = $('cancel').onclick = () => { eyes.close(); mic?.stop(); mic = null; speaker?.hush(); send({ do: 'stop' }); };
 $('copy').onclick = () => copy(s.link);
 $('whatsapp').onclick = () => open(`https://wa.me/?text=${encodeURIComponent(`I'm calling you. Open this: ${s.link}`)}`, '_blank', 'noopener');
 $('videobutton').onclick = () => send({ do: 'video', on: !s.video });
@@ -111,21 +119,27 @@ $('cap').oninput = () => {
 };
 
 function paint(old) {
-  if (video) { video.wanted = s.video; video.cap = s.cap ?? Infinity; video.line = s.net?.level ?? 'none'; if (s.stage !== 'on' || (!s.phone.answered && video.pc)) video.close(); else if (s.video && s.phone.answered && !video.pc) openVideo(); else video.apply(); }
+  if (video) { video.wanted = s.video; video.cap = s.cap ?? Infinity; video.line = (s.net?.late ?? 0) > 1000 ? 'busy' : s.net?.level ?? 'none'; if (s.stage !== 'on' || (!s.phone.answered && (video.pc || video.parked))) video.close(); else if (s.video && s.phone.answered && !video.pc && !video.parked) openVideo(); else video.apply(); }
   else if (s.stage === 'on' && s.phone.answered && s.video) openVideo();
+  const incall = s.stage === 'on' && !!s.phone.incall; document.body.classList.toggle('incall', incall); $('them').hidden = $('bar').hidden = !incall;
+  if (incall) {
+    if (s.phone.me?.look) them.look(s.phone.me.look);
+    $('barmic').hidden = !!micTrouble; $('barmic').setAttribute('aria-pressed', s.muted); set('barmictext', s.muted ? 'Unmute' : 'Mute');
+    $('barcam').hidden = s.practice; $('barcam').setAttribute('aria-pressed', !s.video); set('barcamtext', s.video ? 'Video off' : 'Video on');
+  } else { document.body.classList.remove('details'); $('barmore').setAttribute('aria-pressed', false); if (eyes.pc) eyes.close(); }
+  if (s.stage !== 'on' && old?.stage === 'on') $('themin').value = '';
   $('setup').hidden = s.stage !== 'setup'; $('starting').hidden = s.stage !== 'starting'; $('on').hidden = s.stage !== 'on';
   $('bad').hidden = !s.trouble; set('badtext', s.trouble); set('badmore', s.detail ?? '');
-  if (!old) $('name').value = s.name;
+  if (!old) { $('name').value = s.name; $('relay').value = s.relay ?? ''; }
+  set('wheresum', s.hosted ? 'Your link opens on any phone' : 'Your link works on this Wi-Fi only. Change that');
   $('keyfield').hidden = s.hasKey; set('cost', s.practice ? 'Practice: made-up movement, no camera, no credits.' : 'Uses about 2 Presage credits a minute while the camera is on.');
   set('start', s.practice ? 'Start practice' : 'Turn on the camera');
-  for (const b of $('hair').children) b.setAttribute('aria-pressed', b.dataset.hair === s.look.hair);
-  for (const b of document.querySelectorAll('.tone')) b.setAttribute('aria-pressed', Number(b.dataset.skin) === s.look.skin); heads();
-  $('glasses').setAttribute('aria-pressed', s.look.glasses); $('beard').setAttribute('aria-pressed', s.look.beard); figure.look = { ...figure.look, ...s.look };
+  paintLooks(s.look); figure.look = { ...figure.look, ...s.look };
   set('hint1', s.hint); if (s.stage === 'setup' && mic && old?.stage !== 'setup') { mic.stop(); mic = null; }
   if (s.link && $('link').textContent !== s.link) { set('link', s.link); const q = qrcode(0, 'M'); q.addData(s.link); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('qr').querySelector('path').setAttribute('fill', '#1b1440'); $('qr').querySelector('rect')?.setAttribute('fill', '#fff1d6'); }
-  const p = s.phone; $('share').hidden = p.answered; $('network').hidden = !p.answered;
-  set('who', p.answered ? 'they\'re with you' : p.here ? 'ringing' : 'send the link');
-  set('hint', s.relayProblem || s.hint || (p.answered ? '' : p.here ? 'They opened the link. Waiting for them to answer.' : ''));
+  const p = s.phone; $('share').hidden = p.answered; $('themfield').hidden = $('stop').hidden = !!p.incall; $('network').hidden = !p.answered;
+  set('who', p.answered ? 'what they get' : p.incall ? 'they dropped off' : p.here ? 'ringing' : 'send the link');
+  set('hint', s.relayProblem || s.hint || (p.answered ? '' : p.incall ? 'They can come back with the same link.' : p.here ? 'They opened the link. Waiting for them to answer.' : ''));
   set('nearby', s.hosted ? 'Opens on any phone.' : 'For now this link opens only on phones using the same Wi-Fi as this laptop.');
   $('mute').hidden = !!micTrouble; set('voicetext', micTrouble || (s.muted ? 'Muted' : 'Voice')); $('s-video').hidden = s.practice; set('videotext', s.video ? (p.answered && !p.video ? 'Video, when their network can take it' : 'Video') : 'Video is off'); set('videobutton', s.video ? 'Turn off' : 'Turn on');
   set('mute', s.muted ? 'Unmute' : 'Mute'); set('heart', s.heartHidden ? 'Show' : 'Hide');
@@ -145,7 +159,6 @@ function paint(old) {
     li.append(when, a, c, d); return li; })); }
 }
 
-const ago = (ms) => { const n = Math.max(1, Math.round(ms / 1000)); return n < 60 ? `${n} second${n === 1 ? '' : 's'} ago` : `${Math.floor(n / 60)} min ago`; };
 let lit = '';
 function frame(t) {
   const ms = Math.min(100, t - (before ?? t)); before = t;
@@ -161,7 +174,9 @@ function frame(t) {
       const seen = opening.ease(seenBy.look(Date.now()), Date.now()); figure.video = $('picture').classList.contains('video'); figure.update(seen, ms);
       real = s.video && Date.now() - camAt < 800 && (s.phone.answered ? s.phone.video : s.cap === null); on.video = real && s.phone.answered;
       const lost = ['away', 'silent', 'waiting'].includes(seen.level);
-      set('tag', `${s.phone.answered ? 'What they see' : 'What they\'ll see'}${s.practice ? '. Made-up movement.' : ''}`);
+      const cut = s.phone.incall && (!s.phone.answered || s.quiet > 6000); $('picture').classList.toggle('faint', cut);
+      const mine = cut ? 'Not reaching them' : real ? '' : lost ? 'Not reaching them' : { face: 'They see your drawing', breath: 'They see you breathing', pulse: 'They see your heartbeat' }[seen.level] ?? '';
+      set('tag', s.phone.incall ? (s.practice && !cut ? 'Made-up movement' : mine) : `What they'll see${s.practice ? '. Made-up movement.' : ''}`);
       if (seen.level === 'away') { over = 'Last heard from you'; big = ago(seen.heardAgo); small = 'The camera can\'t see you.'; }
       else if (seen.level === 'silent') { over = 'Last heard from you'; big = ago(seen.heardAgo); small = 'Nothing is being read.'; }
       else if (seen.level === 'waiting') small = seen.opening ? 'One moment.' : 'Looking for you. Sit where the camera can see your face and chest.';
@@ -178,8 +193,9 @@ function frame(t) {
     $('words').hidden = !(big || small); set('over', over); set('big', big); set('small', small);
     for (const k of ['video', 'face', 'voice', 'breath', 'pulse']) $(`s-${k}`).classList.toggle('on', !!on[k]);
   }
+  if (s?.stage === 'on' && s.phone.incall) other(ms, Date.now());
   requestAnimationFrame(frame);
 }
-const SAMPLE = faceAt(15000).points, SAMPLE_X = new Figure().middle(SAMPLE);
+const SAMPLE_X = new Figure().middle(SAMPLE);
 connect(); requestAnimationFrame(frame);
-if (location.search.includes('test')) globalThis.stillHere = { get video() { return video && { sending: video.sending, kbps: Math.round(video.kbps), room: video.room, fps: video.rate, limit: video.limit, high: video.high, state: video.pc?.connectionState, rest: Math.max(0, video.restUntil - Date.now()) }; }, get state() { return s; }, get seen() { return seenBy.look(Date.now()); }, get heard() { return speaker?.heard ?? 0; } };
+if (location.search.includes('test')) globalThis.stillHere = { get video() { return video && { sending: video.sending, kbps: Math.round(video.kbps), room: video.room, fps: video.rate, limit: video.limit, high: video.high, state: video.pc?.connectionState, rest: Math.max(0, video.restUntil - Date.now()) }; }, get state() { return s; }, get seen() { return seenBy.look(Date.now()); }, get them() { return { level: theirs.look(Date.now()).level, voice: theirs.look(Date.now()).layers.voice, video: eyes.showing, frames: eyes.times.length, big: $('them').querySelector('.words.on .big')?.textContent ?? '', line: $('themline').textContent }; }, get heard() { return speaker?.heard ?? 0; } };

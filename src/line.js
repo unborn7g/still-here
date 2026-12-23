@@ -1,15 +1,15 @@
-// The caller's end of the line. It packs readings together, sends them, and works out from the phone's
-// answers how much the phone's network can take. No speed test: it watches how long real packets wait.
+// One end of the line. Both sides have one: it packs readings together, sends them, and works out from the
+// other side's answers how much the network in between can take. No speed test: it watches how long real packets wait.
 import { Sender } from './sender.js';
 
-export const BUNDLE = 1, ACK = 2, TALK = 3;       // first byte of every message
+export const BUNDLE = 1, ACK = 2, THEIRS = 4;     // first byte of every message. THEIRS: a bundle from the phone, on its way to the window
 const EXTRA = 80;                                 // bytes the internet adds to every message, about
 const FLOOR = 0.31;                               // kbit/s
 
 export class Line {
   kbps = FLOOR; cap = Infinity; joined = false;
   pending = []; flying = []; acked = []; seq = 0; flushedAt = -Infinity;
-  base = Infinity; queue = 0; upAt = -Infinity; squeezeAt = -Infinity; failed = new Map(); easy = true; backlogged = false; tried = null; sentBytes = 0; recent = [];
+  base = Infinity; queue = 0; upAt = -Infinity; squeezeAt = -Infinity; failed = new Map(); easy = true; backlogged = false; tried = null; sentBytes = 0; recent = []; slack = 0;
 
   constructor(transmit) {
     this.transmit = transmit;
@@ -19,26 +19,34 @@ export class Line {
     this.now = 0;
   }
 
+  // Video on the same road. For a few seconds after it stops, what's still draining is its fault, not the voice's.
+  #video = false; videoAt = -Infinity;
+  get sharing() { return this.#video; }
+  set sharing(on) { if (this.#video && !on) this.videoAt = this.now; this.#video = !!on; }
+
   take(e) { this.sender.take(e); }
-  backlog() { return this.joined && this.flying.length ? Math.max(this.queue, this.now - this.flying[0].at - this.rest) : 0; }
+  backlog() { return this.joined && this.flying.length ? Math.max(this.queue, this.now - this.flying[0].at - this.rest - this.slack) : 0; }
   get rest() { return this.base === Infinity ? 600 : this.base; }        // how long a packet takes when nothing is in the way
   get proven() { return this.acked.reduce((s, a) => s + a.size, 0) * .8; }      // bytes this line really carried in 2 s
   get speed() { return Math.min(this.kbps, this.cap); }
   get level() { const s = this.sender; return s.carries('face') ? 'face' : s.carries('voice') ? 'voice' : s.carries('breath') ? 'breath' : s.carries('pulse') ? 'pulse' : 'none'; }
 
   join() {                          // the phone opened the line, or came back to it
-    this.joined = true; this.flying = []; this.acked = []; this.pending = [];
+    this.joined = true; this.pace = 450; this.flying = []; this.acked = []; this.pending = [];
     this.queue = 0; this.base = Infinity; this.failed.clear(); this.easy = true; this.upAt = this.now; this.tried = null;
     this.kbps = this.sender.needs.breath * 1.05;     // start small, climb fast
     this.sender.setNetwork(this.speed); this.sender.again(this.now);
   }
-  leave() { this.joined = false; this.flying = []; this.queue = 0; }
+  leave() { this.joined = this.gone = false; this.flying = []; this.queue = 0; }
 
-  ack(seq) {
+  ack(seq, held = 0) {
+    this.slack = Math.max(held, this.slack * .9);
     const i = this.flying.findIndex((f) => f.seq === seq); if (i < 0) return;
     const silent = this.now - (this.acked.at(-1)?.at ?? this.now);
-    const got = this.flying.splice(0, i + 1), sent = got.at(-1).at, took = this.now - sent;
-    if (silent > 5500 && this.backlogged) { this.backlogged = false; return this.join(); }      // the network was gone, and it's back
+    const got = this.flying.splice(0, i + 1), sent = got.at(-1).at, took = Math.max(0, this.now - sent - held);
+    if (silent > 5500 && this.backlogged) this.gone = true;
+    // It was gone, and it's back once a new packet gets through quickly. Old ones trickling in only mean it's slow.
+    if (this.gone && took < 1200 && !this.flying.some((f) => this.now - f.at > 1200)) { this.gone = this.backlogged = false; this.join(); this.pace = 1300; return; }       // this time, test each step before the next
     this.base = Math.min(this.base + 2, took); this.queue = took - this.base;
     for (const g of got) this.acked.push({ at: this.now, size: g.size });
     if (this.queue > 700 && sent > this.squeezeAt) this.squeeze((this.acked.reduce((s, a) => s + (this.now - a.at < 2500 ? a.size : 0), 0) * 8) / 2500);
@@ -50,6 +58,7 @@ export class Line {
     if (this.sharing) {             // the video is the big one, so it goes first and the drawing gets a fresh try
       this.sharing = false; this.squeezeAt = this.now; this.upAt = this.now; this.tried = null; this.crowded?.(); return;
     }
+    if (this.now - this.videoAt < 3000) return;
     const was = this.kbps, trial = this.tried && this.now - this.upAt < 9000;       // did the last step up cause this?
     this.squeezeAt = this.now; this.easy = false; this.backlogged = true;
     this.kbps = trial ? this.tried.from : Math.max(FLOOR, Math.min(was * .8, measured * .85));
@@ -66,12 +75,14 @@ export class Line {
       const oldest = this.flying[0], stuck = this.backlog();
       if (stuck > (now - this.upAt < 4000 ? 800 : 1500) && (oldest.at > this.squeezeAt || now - this.squeezeAt > 3000)) this.squeeze((this.acked.reduce((s, a) => s + (now - a.at < 2500 ? a.size : 0), 0) * 8) / 2500);
       const fine = this.queue < 300 && stuck < 300 && this.acked.length && this.acked.at(-1).at > this.upAt;
-      if (fine && now - Math.max(this.upAt, this.squeezeAt) > (this.easy && this.base < 1100 ? 450 : 2500)) {
+      if (fine && now - Math.max(this.upAt, this.squeezeAt) > (this.easy && this.base < 1100 ? this.pace : 2500)) {
         const next = Object.values(this.sender.needs).sort((a, b) => a - b).find((n) => n > this.kbps);
         if (next && now > (this.failed.get(next)?.until ?? 0)) { this.tried = { from: this.kbps, need: next }; this.kbps = next * 1.05; this.upAt = now; }
       }
       this.sender.setNetwork(this.speed);
     } else this.sender.setNetwork(this.cap);
+    // With nothing to say, still knock now and then. Without answers it could never learn that the network got better.
+    if (this.joined && !this.pending.length && !this.flying.length && now - this.flushedAt > (this.kbps < 1 ? 3000 : 900)) return this.flush();
     const every = this.sender.carries('voice') ? 190 : this.sender.carries('breath') ? 900 : 0;
     if (!this.pending.length || (now - this.flushedAt < every && !this.pending.some((p) => p.layer === 'status'))) return;
     // Never pour into a blocked pipe: whatever we add now would arrive late and be a lie by then.
@@ -107,4 +118,6 @@ export function unbundle(message) {                // back into packets on the p
   }
   return { seq: (message[1] << 8) | message[2], packets };
 }
-export const ackFor = (seq) => Uint8Array.of(ACK, seq >> 8, seq & 255);
+// The answer: what arrived, and how long the answer waited here before it left, so waiting isn't mistaken for a slow network.
+export const ackFor = (seq, held = 0) => Uint8Array.of(ACK, seq >> 8, seq & 255, Math.min(255, Math.round(held / 8)));
+export const readAck = (b) => [(b[1] << 8) | b[2], (b[3] ?? 0) * 8];
