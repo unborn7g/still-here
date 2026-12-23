@@ -11,7 +11,7 @@ import { $, cover, ending, pose, set, show, uncover } from './screen.js';
 const TOP = 30;                     // kbit/s with the slider all the way up
 const PAUSE = 'M6 4h4v16H6zM14 4h4v16h-4z', PLAY = 'M7 4l13 8-13 8z';
 let recording, figure, sender, link, phone, speaker = null;
-let clock = 0, index = 0, playing = false, kbps = TOP, before = null;
+let clock = 0, index = 0, playing = false, waiting = false, kbps = TOP, before = null;
 
 // Slider position to kbit/s. Each quarter or so is one level, so none of them is hard to find.
 function speedAt(x) {
@@ -57,8 +57,15 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// With no voice, the first moment goes by unseen, so the drawing is whole from the first frame instead of fading in.
+function settle() {
+  if (recording.voice || clock) return;
+  while (clock < 900) { step(1000 / 60); figure.update(phone.look(clock), 1000 / 60); }
+}
+
 function play(on) {
-  playing = on; before = null;
+  if (on) settle();
+  playing = on; waiting = false; before = null;
   if (on) speaker?.ctx.resume(); else speaker?.hush();
   $('icon').setAttribute('d', on ? PAUSE : PLAY);
   $('toggle').setAttribute('aria-label', on ? 'Pause' : 'Play');
@@ -80,7 +87,11 @@ export async function replay(bytes) {
   $('network').addEventListener('input', weaken);
   $('toggle').addEventListener('click', () => play(!playing));
   $('again').addEventListener('click', () => { $('end').hidden = true; connect(); play(true); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) play(false); });
+  // Hidden behind another tab, it waits. A silent one carries on when you're back, unless you were the one who paused it.
+  // One with a voice waits for Play, so nobody is startled.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (playing) { play(false); waiting = !recording.voice; } } else if (waiting) play(true);
+  });
   connect(); weaken(); set('name', recording.name); requestAnimationFrame(frame);
   if (recording.voice) {            // sound needs a tap first
     const sound = import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null);
