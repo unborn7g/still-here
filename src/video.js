@@ -26,8 +26,8 @@ export class VideoOut {
   async roomy() {
     if (!this.post) return true;
     const small = await this.trip(2); if (small === Infinity) return !this.answers;                // nobody there who knows this question: just try
-    this.usual = Math.min(small, (this.usual ?? Infinity) + 20);          // the best lately: this one may have waited behind something
-    for (const [size, quick] of TESTS) if (await this.trip(size) - this.usual > quick) return false;        // the small test first: on a weak line the big one would hurt
+    this.smalls = [...(this.smalls ?? []), small].slice(-3); const usual = Math.min(...this.smalls);          // the best of the last few: this one may have waited behind something
+    for (const [size, quick] of TESTS) if (await this.trip(size) - usual > quick) return false;        // the small test first: on a weak line the big one would hurt
     return true;
   }
   begin() { this.close(); this.restUntil = 0; this.wait = 5000; this.gap = 900; this.eager = this.parked = true; return this.apply(); }      // they answered

@@ -105,3 +105,10 @@ test('asking for more does not drown a line that stays weak', () => {
     late.sort((a, b) => a - b); assert.ok(late[late.length >> 1] < 1500, `${kbps} kbit/s: ${late[late.length >> 1]} ms waiting`);
   }
 });
+test('after a dip, the voice is soon close to live again', () => {
+  for (const low of [.0001, 1, 3, 6, 12]) {
+    let most = 0, after = 0;
+    call((t) => (t > 12000 && t < 18000 ? low : 40), { to: 32000, each: (x) => { most = Math.max(most, x.phone.voiceDelay); if (x.now > 24000) after = Math.max(after, x.phone.voiceDelay, x.seen.layers.face ? x.phone.face.delay : 0); } });
+    assert.ok(most <= 1500 && after < 600, `${low} kbit/s: up to ${Math.round(most)} ms, later ${Math.round(after)} ms`);
+  }
+});

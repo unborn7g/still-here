@@ -83,7 +83,9 @@ export class Me {
     const now = Date.now(), age = now - this.joinedAt, good = down !== 'weak' && this.line.level === 'face';
     this.goodAt = good ? this.goodAt || now : 0; this.videoAt = this.video?.seen && good ? this.videoAt || now : 0;
     if (this.tracker.state === 'loading' && age > 3500 && !good && !(this.warmed && age < 9000)) { this.warmed = false; this.tracker.pause(); this.patience = Math.min(120_000, (this.patience ?? 10_000) * 2); this.pausedAt = now; }
-    else if (this.tracker.state === 'off' && (this.tracker.sorry ?? 0) < 4 && now - (this.pausedAt ?? 0) > (this.pausedAt ? this.patience : 0)
+    // A line that has carried proper video for a few seconds is clearly good again, so there's no need to sit out the wait.
+    const strong = this.videoAt && now - this.videoAt > 3000 && this.video.sending && this.video.kbps > 350;
+    if (this.tracker.state === 'off' && (this.tracker.sorry ?? 0) < 4 && (strong || now - (this.pausedAt ?? 0) > (this.pausedAt ? this.patience : 0))
       && (this.warmed || (this.videoAt && now - this.videoAt > 2000) || (this.goodAt && now - this.goodAt > 15_000))) this.tracker.load();
   }
   // What's really reaching them of you: 'video', 'face', 'voice', 'here' or 'nothing'

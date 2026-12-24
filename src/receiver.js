@@ -17,11 +17,26 @@ class Track {                       // one kind of reading, played slightly late
   }
 }
 
+// How long to wait before playing, so that pieces arriving unevenly still come out evenly: as long as the latest of the
+// last few seconds. After a dip it shrinks again quickly, and it never grows past MOST. Older words are skipped, as on
+// a phone call, because an answer that comes four seconds late makes people talk over each other.
+const MOST = 1500;
+class Lag {
+  ms = 0; recent = [];
+  arrived(late, now) {
+    this.recent = this.recent.filter((r) => now >= r.now && now - r.now < 3000);
+    if (!this.recent.length && late < MOST) this.ms = 0;             // nothing for a while: what it was before says nothing about now
+    if (late < MOST) this.recent.push({ late, now });
+    this.ms = Math.max(this.ms * .95, ...this.recent.map((r) => r.late));
+  }
+}
+
 export class Receiver {
   decoder = new Decoder();
   face = new Track(); breath = new Track(); beats = [];
-  heard = []; voiceDelay = 0; voiceNewest = -Infinity;      // sound waiting for the speaker
+  heard = []; voiceLag = new Lag(); voiceNewest = -Infinity;      // sound waiting for the speaker
   pulseDelay = 0; pulseNewest = -Infinity;
+  faceLag = new Lag();
   offset = Infinity;                // phone clock minus caller clock
   low = Infinity; lowFrom = null;
   faceAt = 0; breathAt = 0; pulseAt = 0;                    // when each kind last got here, by this phone's clock
@@ -47,7 +62,7 @@ export class Receiver {
     }
     if (p.kind === KIND.voice) {     // a voice proves they're on the line, not that they're in the picture
       this.voiceNewest = p.t + p.pieces.length * VOICE_STEP;
-      this.voiceDelay = Math.max(senderNow - p.t + 60, this.voiceDelay * .995);
+      this.voiceLag.arrived(senderNow - p.t + 60, now);
       this.heard.push({ t: p.t, pieces: p.pieces }); if (this.heard.length > 50) this.heard.shift();
       this.heardT = Math.max(this.heardT ?? 0, p.t);
       return;
@@ -57,7 +72,7 @@ export class Receiver {
     this.seenT = p.t; this.heardT = Math.max(this.heardT ?? 0, p.t);
     if (p.kind === KIND.face) {
       const first = p.t - (p.frames.length - 1) * p.step;
-      this.face.arrived(first - p.step, senderNow);
+      this.faceLag.arrived(senderNow - (first - p.step) + 40, now); this.face.delay = this.faceLag.ms;
       p.frames.forEach((points, i) => this.face.add(first + i * p.step, points));
       this.talking = p.talking; this.faceAt = now;
     } else if (p.kind === KIND.breath) {
@@ -82,6 +97,7 @@ export class Receiver {
   }
 
   // Sound that has arrived, with how many ms from now each part should play. The lips wait for it.
+  get voiceDelay() { return this.voiceLag.ms; }
   takeVoice(now) { const out = this.heard.map((h) => ({ ...h, wait: h.t + this.voiceDelay - (now - this.offset) })); this.heard = []; return out; }
 
   // What the phone should show right now.
@@ -94,7 +110,7 @@ export class Receiver {
       breath: age(this.breath.newest) < FRESH.breath,
       pulse: age(this.pulseNewest) < (this.slow ? SLOW_SILENCE : FRESH.pulse),
     };
-    if (layers.voice) this.face.delay = Math.max(this.face.delay, this.voiceDelay);
+    this.face.delay = layers.voice ? Math.max(this.faceLag.ms, this.voiceDelay) : this.faceLag.ms;
     let level = 'waiting', held = false;
     if (this.heardT !== null) {
       level = this.present === false ? 'away'

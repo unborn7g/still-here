@@ -69,6 +69,8 @@ export class Speaker {
       const { channelData, samplesDecoded } = this.decoder.decodeFrame(piece); if (!samplesDecoded) return;
       const at = t + i * VOICE_STEP; let when = now + (wait + i * VOICE_STEP) / 1000;
       if (this.next !== null && Math.abs(at - this.next) < 5 && Math.abs(this.end - when) < .25 && this.end > now) when = this.end;    // carry straight on
+      else if (this.end > Math.max(now, when) + .02) return;        // catching up after a dip: skip a piece, never play two at once
+      else when = Math.max(when, this.end);
       this.next = at + VOICE_STEP;
       if (when < now - .02) { if (when < now - .3) return; when = now; }
       const buffer = this.ctx.createBuffer(1, samplesDecoded, 48000); buffer.copyToChannel(channelData[0].subarray(0, samplesDecoded), 0);
