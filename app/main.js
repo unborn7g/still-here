@@ -2,7 +2,6 @@
 // The window you see is a page served to this computer only.
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { WebSocketServer } from 'ws';
@@ -11,7 +10,7 @@ import { pack } from '../src/recording.js';
 import { newId } from '../src/room.js';
 import { FILM, FILMED } from '../src/film.js';
 import { shrink } from './picture.js';
-import { relay } from './relay.js';
+import { lan, relay } from './relay.js';
 import { startPretend } from './pretend.js';
 import files from 'pages';                          // the built pages, put in by scripts/build.js
 
@@ -31,7 +30,6 @@ function address(text) {
   const t = text.trim(); if (!t) return '';
   try { const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`); if (!u.hostname.includes('.') && u.hostname !== 'localhost') throw 0; return u.origin; } catch { throw new Error('That doesn\'t look like a web address.'); }
 }
-const lan = () => Object.entries(os.networkInterfaces()).flatMap(([n, l]) => (l ?? []).map((i) => ({ ...i, n }))).filter((i) => i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254') && !/virtual|vethernet|vmware|wsl|loopback/i.test(i.n))[0]?.address;
 const hosted = () => (process.env.STILL_HERE_RELAY ?? settings.relay ?? '').replace(/\/+$/, '');
 const base = () => hosted() || `http://127.0.0.1:${NEAR}`;
 
