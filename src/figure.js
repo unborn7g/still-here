@@ -59,6 +59,7 @@ export class Figure {
   fade = { features: 0, body: 0, heart: 0, big: 0, dim: 0 };
   seat = null;                      // a page can give the figure its own place: (w, h) => ({ S, ox, oy })
   floor = [.84, 1.02];              // the shoulders thin out between these heights, so what's below stays readable
+  bay = null;                       // { x, y }: the corner of the page's controls. The dots thin out before they reach it
   quiet = false;                    // for someone whose heartbeat can't be read at all: no heart on the chest, and a plain pale dot when only "they're there" gets through
   calm = false;                     // for people who ask for less motion: levels cross-fade and nothing ripples
 
@@ -141,7 +142,7 @@ export class Figure {
     // Only the part of the screen the person can reach is worked on.
     const scale = c.getTransform().a, x0 = Math.max(0, H.ox - S * 1.45), x1 = Math.min(w, H.ox + S * 1.45), y0 = Math.max(0, H.oy - S * 1.4), y1 = Math.min(h, to), bw = Math.ceil((x1 - x0) * scale), bh = Math.ceil((y1 - y0) * scale); if (bw < 1 || bh < 1) return;
     const left = Math.round(x0 * scale), up0 = Math.round(y0 * scale), page = blank(bw, bh), far = Math.hypot(Math.max(hx - x0, x1 - hx), Math.max(hy - y0, y1 - hy)) / (pitch * SPREAD), n = Math.min(90000, far * far | 0), at = field(n);
-    const [r, g, b] = rgb(COLOURS.faint), wave = ripple === null ? 0 : ripple / 720 * S * 1.5, power = ripple === null ? 0 : (1 - ripple / 720) * .5, band = S * .13, drain = Math.min(1, d * 1.1), alpha = shown * 255 | 0;
+    const { bay } = this, [r, g, b] = rgb(COLOURS.faint), wave = ripple === null ? 0 : ripple / 720 * S * 1.5, power = ripple === null ? 0 : (1 - ripple / 720) * .5, band = S * .13, drain = Math.min(1, d * 1.1), alpha = shown * 255 | 0;
     for (let i = 1; i < n; i++) {
       const X = hx + at[i * 2] * pitch, Y = hy + at[i * 2 + 1] * pitch; if (X < x0 - pitch || Y < y0 - pitch || X > x1 + pitch || Y > y1) continue;
       const j = (Math.min(T - 1, Math.max(0, Y * res | 0)) * W + Math.min(W - 1, Math.max(0, X * res | 0))) * 4, a = px[j + 3] / 255; if (a < .12) continue;
@@ -149,7 +150,9 @@ export class Figure {
       // The page is a middle tone: light is told with bright dots, and hair, brows and shade with dark ones.
       const bright = Math.max(0, Math.min(1, (v - .3) / .16)), up = mix(1, .92 / Math.max(.3, v), .42 * bright);
       let size = pitch * SPREAD * mix(.94 - v * .8, v ** .55, bright) * Math.min(1, a * 1.4); R *= up; G *= up; B *= up;
+      if (R > B * 1.12) size = Math.max(size, pitch * SPREAD * .84);              // skin in half shade: bigger dots, so the page's blue doesn't show through as a bruise
       if (Y > from) size *= Math.max(0, 1 - (Y - from) / (to - from));
+      if (bay) size *= Math.min(1, Math.hypot(Math.max(0, bay.x - X), Math.max(0, bay.y - Y)) / (S * .34));
       if (wave) { const off = Math.abs(Math.hypot(X - hx, Y - hy) - wave); if (off < band) size *= 1 + power * (1 - off / band); }
       if (drain) { const k = drain * bright; size *= mix(1, .58, drain); R = mix(R, r, k); G = mix(G, g, k); B = mix(B, b, k); }
       if (size > .2) dot(bw, bh, X * scale - left, Y * scale - up0, size * scale, Math.min(255, B) << 16 | Math.min(255, G) << 8 | Math.min(255, R), alpha);
@@ -263,7 +266,7 @@ export class Figure {
       c.globalAlpha = f;
       const nose = part('nose'), [bridge, , tip, under] = nose, eyes = ['eyeA', 'eyeB'].map(part), mid = (e) => [(e[0][0] + e[4][0]) / 2, (e[0][1] + e[4][1]) / 2], lips = part('lipsOut');
       eyes.forEach((e, i) => { const [x, y] = mid(e); glow(x + S * (i ? -.03 : .03), y - S * .035, S * .13, deep, i ? .8 : .62, .55); glow(x, y + S * .075, S * .1, lit, i ? .25 : .5, .4); });      // sockets, and the skin below them
-      this.shape(c, [bridge, nose[1], tip, nose[5], [mix(bridge[0], eyes[1][4][0], .8), bridge[1] + S * .03]], clear(deep, .4));                      // the far side of the nose
+      this.shape(c, [bridge, nose[1], tip, nose[5], [mix(bridge[0], eyes[1][4][0], .8), bridge[1] + S * .03]], clear(deep, .3));                      // the far side of the nose
       this.line(c, [bridge, nose[1], tip].map(([x, y]) => [x - S * .012, y]), S * .03, clear(LIGHT, .42)); glow(tip[0] - S * .012, tip[1], S * .055, LIGHT, .85);
       glow(under[0], under[1] + S * .022, S * .11, deep, .95, .36); for (const i of [4, 5]) glow(mix(nose[i][0], under[0], .4), under[1] + S * .002, S * .03, DARK, 1, .75);
       glow(lips[9][0], lips[9][1] + S * .03, S * .1, deep, .8, .4); if (!this.look.beard) glow(chin[0] - S * .03, chin[1] - S * .07, S * .1, lit, .7, .7);
@@ -286,7 +289,10 @@ export class Figure {
 
   eye(c, e, iris, S, far) {
     const mx = (e[0][0] + e[4][0]) / 2, my = (e[0][1] + e[4][1]) / 2;
-    e = e.map(([x, y]) => [mx + (x - mx) * 1.32, my + (y - my) * 1.55]);
+    // Drawn taller than life, and more so when a laugh narrows them, so eyes that are open still look open. Shut eyes stay shut.
+    const slit = (Math.hypot(e[1][0] - e[7][0], e[1][1] - e[7][1]) + Math.hypot(e[2][0] - e[6][0], e[2][1] - e[6][1]) + Math.hypot(e[3][0] - e[5][0], e[3][1] - e[5][1])) / 3 / (Math.hypot(e[4][0] - e[0][0], e[4][1] - e[0][1]) || 1);
+    const tall = 1.55 + .95 * Math.max(0, Math.min(1, (slit - .08) / .05)) * Math.max(0, Math.min(1, (.3 - slit) / .14));
+    e = e.map(([x, y]) => [mx + (x - mx) * 1.32, my + (y - my) * tall]);
     const [a, u1, u2, u3, b, l1, l2, l3] = e, width = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const gap = (Math.hypot(u1[0] - l3[0], u1[1] - l3[1]) + Math.hypot(u2[0] - l2[0], u2[1] - l2[1]) + Math.hypot(u3[0] - l1[0], u3[1] - l1[1])) / 3, open = Math.max(0, Math.min(1, (gap / width - .09) / .2));
     if (open > .06) {

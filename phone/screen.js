@@ -19,8 +19,9 @@ new ResizeObserver(() => { size(); if (latest) { place(latest); latest.draw(c, W
 // Where the person goes, so the two big words fit around them. hy: where the heartbeat goes when it's all that's left.
 function place(figure) {
   const front = body.contains('front'), wide = W >= 800 || W > H;
-  figure.calm = calm; figure.floor = wide ? [.86, 1.01] : front ? [1 - 330 / H, 1 - 236 / H] : [.66, .77];
-  figure.seat = (w, h) => (wide ? { S: Math.min(h * .43, w * .3), ox: w * .5, oy: h * .41 } : front ? { S: Math.min((h - 250) * .41, w * .64), ox: w * .47, oy: (h - 250) * .455, hy: (h - 250) * .56 } : figure.poster ? { S: Math.min(h * .32, w * .64), ox: w * .5, oy: h * .45 } : { S: Math.min(h * .33, w * .66), ox: w * .48, oy: h * .37, hy: h * .43 });
+  figure.calm = calm; figure.floor = wide ? [.86, 1.01] : front ? [1 - 370 / H, 1 - 318 / H] : [.66, .77];
+  const box = front && wide ? $('replay').getBoundingClientRect() : null, page = box && $('picture').getBoundingClientRect(); figure.bay = box && { x: box.left - page.left - 14, y: box.top - page.top - 6 };
+  figure.seat = (w, h) => (wide ? { S: Math.min(h * .43, w * .3), ox: w * .5, oy: h * .41 } : front ? { S: Math.min((h - 250) * .345, w * .56), ox: w * .5, oy: (h - 250) * .41, hy: (h - 250) * .56 } : figure.poster ? { S: Math.min(h * .32, w * .64), ox: w * .5, oy: h * .45 } : { S: Math.min(h * .33, w * .66), ox: w * .48, oy: h * .37, hy: h * .43 });
 }
 
 // The whole page takes its light from the drawing.
