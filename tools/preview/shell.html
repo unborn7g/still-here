@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Still Here, round one</title>
+<style>
+@font-face{font-family:Display;src:url(fonts/display.woff2) format("woff2")}@font-face{font-family:Text;src:url(fonts/text.woff2) format("woff2");font-weight:400 600}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{background:#060a20;color:#fff;font:500 15px/1.3 Text,system-ui;display:grid;grid-template-rows:auto auto minmax(0,1fr);height:100dvh;overflow:hidden}
+#dock{display:flex;align-items:center;gap:6px;padding:8px 12px;overflow-x:auto;scrollbar-width:none;background:#060a20;border-bottom:1px solid #26306a}#dock::-webkit-scrollbar{display:none}
+#dock button{flex:none;font:inherit;color:#c3cdfb;background:none;border:0;border-radius:99px;min-height:36px;padding:0 13px;cursor:pointer;white-space:nowrap}#dock button[aria-pressed=true]{background:#fff;color:#0b1030;font-weight:600}#dock button:focus-visible{outline:2px solid #fff}#dock .gap{flex:1;min-width:14px}#dock [hidden]{display:none}
+#room{position:relative;overflow:hidden;display:grid;place-items:center}iframe{border:0;width:100%;height:100%;background:#2338c4;display:block}
+.phone iframe{width:390px;height:min(844px,calc(100% - 32px));border-radius:46px;box-shadow:0 0 0 9px #0b1030,0 0 0 10px #3a478f}
+#note{margin:0;background:#fff;color:#0b1030;padding:8px 16px;font-size:15px}#note[hidden]{display:block;height:0;padding:0;overflow:hidden}
+#fonts{position:absolute;inset:0;overflow:auto;background:#060a20;padding:clamp(18px,3vw,44px);z-index:2}#fonts[hidden]{display:none}#fonts .row{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(12px,1.6vw,24px)}#fonts figure{margin:0}#fonts svg{display:block;width:100%;height:auto;background:#101842;border-radius:22px}#fonts figcaption{padding:12px 4px;font-size:17px;color:#c3cdfb;max-width:44ch}#fonts b{color:#fff;display:block;font-size:20px;font-weight:600}
+@media(max-width:800px){#fonts .row{grid-template-columns:1fr}.wideonly{display:none}}
+</style></head><body>
+<nav id="dock" aria-label="Preview"><button data-to="ring">Incoming call</button><button data-to="video">Normal video</button><button data-to="weak">Weak</button><button data-to="breath">Very weak</button><button data-to="pulse">Heartbeat only</button><button data-to="nothing">Nothing</button><span class="gap"></span><button id="font">Three fonts</button><button id="shape" class="wideonly">Phone</button><button id="cam" hidden>Use my camera</button></nav>
+<p id="note" role="status" hidden></p>
+<div id="room"><div id="fonts" hidden><div class="row">/*FONTS*/</div></div></div>
+<script id="kit" type="application/json">/*KIT*/</script>
+<script>
+const $=(i)=>document.getElementById(i),KIT=JSON.parse($('kit').textContent);let page=null,state='ring',camera=false;
+const unzip=async(s)=>new Response(new Blob([Uint8Array.from(atob(s),(c)=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),kept={};
+function note(t){$('note').textContent=t;$('note').hidden=!t}
+function boot(){document.querySelector('iframe')?.remove();page=null;window.previewKit={camera,ask:(w)=>navigator.mediaDevices.getUserMedia(w),file:async(n)=>KIT.files[n]?(kept[n]??=unzip(KIT.files[n])).then((b)=>b.slice(0)):null,ready(p){page=p;if(state!=='ring')p.wait=setInterval(()=>{if(page!==p)return clearInterval(p.wait);p.go(state);if(p.answered)clearInterval(p.wait)},150)}};const f=document.createElement('iframe');f.allow='camera;microphone;autoplay';f.srcdoc=KIT.page;$('room').prepend(f)}
+function mark(){for(const b of document.querySelectorAll('[data-to]'))b.setAttribute('aria-pressed',$('fonts').hidden&&b.dataset.to===state);$('font').setAttribute('aria-pressed',!$('fonts').hidden)}
+function go(to){$('fonts').hidden=true;const was=state;state=to;mark();if(to==='ring'||!page||was==='ring'&&page.answered)boot();else page.go(to)}
+for(const b of document.querySelectorAll('[data-to]'))b.onclick=()=>go(b.dataset.to);
+$('font').onclick=()=>{$('fonts').hidden=!$('fonts').hidden;mark()};
+$('shape').onclick=()=>{const p=document.body.classList.toggle('phone');$('shape').textContent=p?'Laptop':'Phone';boot()};
+$('cam').hidden=!KIT.files['face.wasm']||!navigator.mediaDevices?.getUserMedia;
+$('cam').onclick=()=>{camera=!camera;$('cam').setAttribute('aria-pressed',camera);$('cam').textContent=camera?'Stop my camera':'Use my camera';note(camera?'You are the caller too. Face the camera, mouth shut, for about 10 seconds, then press Weak. Nothing leaves this computer. Breathing and heartbeat are made up here, because they need Presage.':'');state=camera?'video':'ring';mark();boot()};
+mark();boot();
+</script></body></html>

@@ -1,6 +1,7 @@
 // Plays a kept minute. It goes through the same sender, network and receiver as a call,
 // so turning the network down here does what a weak network does there.
 import { Figure } from '../src/figure.js';
+import { glass } from '../src/glass.js';
 import { Link } from '../src/link.js';
 import { Receiver } from '../src/receiver.js';
 import { unpack } from '../src/recording.js';
@@ -100,7 +101,7 @@ function play(on) {
 function weaken() {
   const x = $('network').value / 1000;
   kbps = speedAt(x);
-  $('track').style.setProperty('--at', `${x * 100}%`);
+  $('track').style.setProperty('--at', `${x * 100}%`); $('track').style.setProperty('--v', x);
   const text = kbps === 0 ? 'no signal' : `${kbps < 1 ? kbps.toFixed(1) : Math.round(kbps)} kbit/s`;
   set('speed', text); $('network').setAttribute('aria-valuetext', text);
 }
@@ -113,11 +114,11 @@ function four() {
     [(t) => (t < 1500 ? TOP : 0), 'Nothing', 'The last picture, held still, and how long ago it was.'],
   ]) {
     const li = document.createElement('li'), view = document.createElement('div'), canvas = document.createElement('canvas'), since = document.createElement('span'), h = document.createElement('h3'), p = document.createElement('p');
-    view.className = 'view'; since.className = 'since'; h.textContent = title; p.textContent = text; canvas.setAttribute('aria-hidden', 'true'); view.append(canvas, since); li.append(view, h, p); $('four').append(li);
+    view.className = 'view'; since.className = 'since'; h.textContent = title; p.textContent = text; canvas.setAttribute('aria-hidden', 'true'); const plate = document.createElement('div'); plate.className = 'plate'; plate.append(h, p); view.append(canvas, since, plate); li.append(view); $('four').append(li); glass(plate);
     const o = { speed, visible: false, draw() {
       const d = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight, f = o.feed.figure, c = canvas.getContext('2d');
       if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); f.drawn = ''; }
-      if (o.last !== f) { o.last = f; f.drawn = ''; f.floor = [.85, 1.05]; f.seat = (a, b) => ({ S: Math.min(b * .44, a * .62), ox: a * .5, oy: b * .42, hy: b * .45 }); }
+      if (o.last !== f) { o.last = f; f.drawn = ''; f.floor = [.7, .95]; f.seat = (a, b) => ({ S: Math.min(b * .44, a * .62), ox: a * .5, oy: b * .38, hy: b * .4 }); }
       c.setTransform(d, 0, 0, d, 0, 0); f.draw(c, w, h); view.style.setProperty('--sky', f.scene().sky);
       const seen = o.feed.phone.look(clock), text = seen.level === 'silent' || seen.level === 'away' ? ago(seen.heardAgo) : ''; if (since.textContent !== text) since.textContent = text;
     } };
@@ -146,7 +147,7 @@ export async function replay(bytes, front = false) {
   if (front) four();
   connect(); start(); if (!front) set('name', recording.name); requestAnimationFrame(frame);
   if (recording.voice) {            // sound needs a tap first
-    const sound = import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null);
+    const sound = import(/* @vite-ignore */ new URL('/sound.js', document.baseURI).href).catch(() => null);
     pose(recording.look, true);
     if (front) cover({ big: 'Still Here', small: WHAT, button: 'Play', note: `One real minute, recorded on ${day}. It isn't live. Drag the slider to weaken the network.` });
     else cover({ big: recording.name, small: 'one minute, kept from a call', button: 'Play', note: `This is a recording from ${day}. It isn't live. Video is never kept, only their voice and what the camera read.` });

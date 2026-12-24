@@ -2,7 +2,8 @@
 // RULE: no movement here comes from a clock. Same readings in, same picture out.
 // The only timed changes are fades between levels and one ripple per heartbeat that arrived, and they finish.
 //
-// First the person is painted small, with light and shade, from the face points. Then dots are laid out from the heart
+// If the person allowed one small picture at the start of the call, the dots take their colours from it (see portrait.js).
+// If not, they're painted small, with light and shade, from the face points. Then dots are laid out from the heart
 // like seeds in a sunflower, and each one takes its size and colour from the painting under it.
 // The dots follow the network. Face: thousands of small ones. Breathing: a few hundred big ones.
 // Heartbeat: only the dot at the heart is left. When readings stop, the colour drains, the heart is an empty ring and nothing moves.
@@ -57,6 +58,7 @@ export class Figure {
   glide = 0; onFace = null; video = false;
   chest = 0;                        // 0 = breathed out, 1 = breathed in
   fade = { features: 0, body: 0, heart: 0, big: 0, dim: 0 };
+  photo = null;                     // a Portrait: the real person's own picture. Without one, a drawing of them is used
   seat = null;                      // a page can give the figure its own place: (w, h) => ({ S, ox, oy })
   floor = [.84, 1.02];              // the shoulders thin out between these heights, so what's below stays readable
   bay = null;                       // { x, y }: the corner of the page's controls. The dots thin out before they reach it
@@ -123,34 +125,38 @@ export class Figure {
     const t = beat === null || beat === undefined ? null : beat, push = t === null ? 0 : t < 90 ? t / 90 : Math.max(0, 1 - (t - 90) / 330) ** 2;
     const { S } = this.anchor(w, h), ripple = t !== null && t < 720 && !this.calm && d < .4 && k < .5 ? t : null;
     // Nothing new arrived and nothing is fading: the picture is already right.
-    const now = [w, h, this.points?.[0], this.points?.[37], this.points?.[150], this.chest.toFixed(3), f, k, d, body, this.fade.heart, push, ripple, S, this.glide, JSON.stringify(this.look)].join();
+    const now = [w, h, this.points?.[0], this.points?.[37], this.points?.[150], this.chest.toFixed(3), f, k, d, body, this.fade.heart, push, ripple, t !== null && t < 1100 && !this.calm ? t : -1, S, this.glide, this.photo?.id ?? JSON.stringify(this.look)].join();
     if (now === this.drawn) return; this.drawn = now;
     c.clearRect(0, 0, w, h);
     if (!this.points && body > 0) this.points = NEUTRAL();
     const fine = Math.max(1.7, S / 66), coarse = this.calm ? 3.4 : mix(3.4, 1, f), pitch = (this.calm && f > 0 ? fine : fine * coarse) * (this.calm ? 1 : 9 ** k);
     const shown = ease(body) * (1 - k) ** (this.calm ? 1 : 3);
-    if (this.points) { const H = this.place(w, h, S), chest = this.trunk(H); this.spot = [chest.x + S * .27 * chest.wide, chest.sy + S * .2]; if (shown > 0) this.dots(c, w, h, S, H, { fine, pitch, shown, f, d, ripple }); }
+    if (this.points) { const H = this.place(w, h, S), chest = this.trunk(H); this.spot = [chest.x + S * .27 * chest.wide, Math.min(chest.sy + S * .2, this.photo?.k ? this.photo.floor - S * .16 : Infinity)]; if (shown > 0) this.dots(c, w, h, S, H, { fine, pitch, shown, f, d, ripple }); }
     this.heart(c, w, h, S, { fine, f, k, d, push });
   }
 
   dots(c, w, h, S, H, { fine, pitch, shown, f, d, ripple }) {
+    const photo = this.photo; if (photo) photo.pose(H, this.trunk(H), f, pitch);
     const res = 1 / (Math.min(pitch, fine * 4) * .6), s = this.small ??= document.createElement('canvas'), W = Math.ceil(w * res), T = Math.ceil(h * res);
-    if (s.width !== W || s.height !== T) { s.width = W; s.height = T; }
+    let px = null; if (!photo) { if (s.width !== W || s.height !== T) { s.width = W; s.height = T; }
     const x = s.getContext('2d', { willReadFrequently: true }); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, T); x.setTransform(res, 0, 0, res, 0, 0);
     this.paint(x, H, w, h, f);
-    const px = x.getImageData(0, 0, W, T).data, [hx, hy] = this.spot, [from, to] = this.floor.map((q) => q * h);
+    px = x.getImageData(0, 0, W, T).data; }
+    const [hx, hy] = this.spot, [from, to] = this.floor.map((q) => q * h);
     // Only the part of the screen the person can reach is worked on.
     const scale = c.getTransform().a, x0 = Math.max(0, H.ox - S * 1.45), x1 = Math.min(w, H.ox + S * 1.45), y0 = Math.max(0, H.oy - S * 1.4), y1 = Math.min(h, to), bw = Math.ceil((x1 - x0) * scale), bh = Math.ceil((y1 - y0) * scale); if (bw < 1 || bh < 1) return;
     const left = Math.round(x0 * scale), up0 = Math.round(y0 * scale), page = blank(bw, bh), far = Math.hypot(Math.max(hx - x0, x1 - hx), Math.max(hy - y0, y1 - hy)) / (pitch * SPREAD), n = Math.min(90000, far * far | 0), at = field(n);
     const { bay } = this, [r, g, b] = rgb(COLOURS.faint), wave = ripple === null ? 0 : ripple / 720 * S * 1.5, power = ripple === null ? 0 : (1 - ripple / 720) * .5, band = S * .13, drain = Math.min(1, d * 1.1), alpha = shown * 255 | 0;
     for (let i = 1; i < n; i++) {
       const X = hx + at[i * 2] * pitch, Y = hy + at[i * 2 + 1] * pitch; if (X < x0 - pitch || Y < y0 - pitch || X > x1 + pitch || Y > y1) continue;
-      const j = (Math.min(T - 1, Math.max(0, Y * res | 0)) * W + Math.min(W - 1, Math.max(0, X * res | 0))) * 4, a = px[j + 3] / 255; if (a < .12) continue;
-      let R = px[j], G = px[j + 1], B = px[j + 2]; const v = Math.max(R, G, B) / 255;
+      let R, G, B, a; if (photo) { photo.at(X, Y); [R, G, B, a] = photo.out; if (a < .5) continue; a = 1; }
+      else { const j = (Math.min(T - 1, Math.max(0, Y * res | 0)) * W + Math.min(W - 1, Math.max(0, X * res | 0))) * 4; a = px[j + 3] / 255; if (a < .12) continue; R = px[j]; G = px[j + 1]; B = px[j + 2]; }
+      const v = Math.max(R, G, B) / 255;
       // The page is a middle tone: light is told with bright dots, and hair, brows and shade with dark ones.
       const bright = Math.max(0, Math.min(1, (v - .3) / .16)), up = mix(1, .92 / Math.max(.3, v), .42 * bright);
       let size = pitch * SPREAD * mix(.94 - v * .8, v ** .55, bright) * Math.min(1, a * 1.4); R *= up; G *= up; B *= up;
-      if (R > B * 1.12) size = Math.max(size, pitch * SPREAD * .84);              // skin in half shade: bigger dots, so the page's blue doesn't show through as a bruise
+      if (photo) size = pitch * SPREAD * mix(.82, 1, v) * photo.edge;
+      else if (R > B * 1.12) size = Math.max(size, pitch * SPREAD * .84);              // skin in half shade: bigger dots, so the page's blue doesn't show through as a bruise
       if (Y > from) size *= Math.max(0, 1 - (Y - from) / (to - from));
       if (bay) size *= Math.min(1, Math.hypot(Math.max(0, bay.x - X), Math.max(0, bay.y - Y)) / (S * .34));
       if (wave) { const off = Math.abs(Math.hypot(X - hx, Y - hy) - wave); if (off < band) size *= 1 + power * (1 - off / band); }
@@ -167,10 +173,20 @@ export class Figure {
     const spot = this.spot ?? [w / 2, h * .41], home = this.settled(w, h), x = mix(spot[0], home.ox, k), y = mix(spot[1], home.hy ?? home.oy, k);
     const small = Math.max(3.5, mix(S * .085, S * .05, f)), size = mix(small, Math.min(S * .43, w * .29), k) * (1 + push * mix(.45, .12, k)), known = ease(heart) * (1 - d);
     c.globalAlpha = this.quiet ? k : Math.max(ease(body), k);
-    if (this.quiet && d < 1) { c.beginPath(); c.arc(x, y, size, 0, TAU); c.fillStyle = blend(COLOURS.cloth, this.scene().sky, d); c.fill(); return void (c.globalAlpha = 1); }
-    if (k < 1 && f > 0) { c.beginPath(); c.arc(x, y, size + fine * .9, 0, TAU); c.fillStyle = this.scene().sky; c.fill(); }
+    // A heartbeat that arrived ripples through it like a tap on a drop of water, then it settles. With no new beat it's perfectly still.
+    const t = this.beat, live = t !== null && t !== undefined && t < 1100 && !this.calm && known > 0, w8 = live ? Math.sin(t / 95) * Math.exp(-t / 300) * mix(.05, .03, k) : 0, w3 = live ? Math.sin(t / 70 + 1) * Math.exp(-t / 260) * mix(.03, .018, k) : 0;
+    const drop = (r) => { c.beginPath(); if (!live) return c.arc(x, y, r, 0, TAU); for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU, q = r * (1 + w8 * Math.cos(2 * a) + w3 * Math.cos(3 * a + .6)); c[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); };
+    if (this.quiet && d < 1) { drop(size); c.fillStyle = blend(COLOURS.cloth, this.scene().sky, d); c.fill(); return void (c.globalAlpha = 1); }
+    if (k < 1 && f > 0) { drop(size + fine * .9); c.fillStyle = this.scene().sky; c.fill(); }
     if (known < 1) { const line = Math.max(1.2, size * .07); c.beginPath(); c.arc(x, y, size - line / 2, 0, TAU); c.strokeStyle = COLOURS.faint; c.lineWidth = line; if (k < 1) { c.fillStyle = this.scene().sky; c.fill(); } c.stroke(); }
-    if (known > 0) { c.beginPath(); c.arc(x, y, size, 0, TAU); c.globalAlpha *= known; c.fillStyle = COLOURS.heart; c.fill(); }
+    if (known > 0) {
+      c.save(); c.globalAlpha *= known; drop(size); const body = c.createRadialGradient(x - size * .25, y - size * .35, size * .1, x, y, size * 1.05); body.addColorStop(0, '#ff8a4a'); body.addColorStop(.55, COLOURS.heart); body.addColorStop(.86, '#f04f14'); body.addColorStop(1, '#ff7a3a'); c.fillStyle = body; c.fill(); c.clip();
+      if (size > 7) {               // light passing through: it gathers at the bottom edge, and the window it came from shows at the top
+        const pool = c.createRadialGradient(x + size * .22, y + size * .72, 0, x + size * .22, y + size * .72, size * .75); pool.addColorStop(0, 'rgba(255,196,130,.75)'); pool.addColorStop(1, 'rgba(255,196,130,0)'); c.fillStyle = pool; c.fillRect(x - size * 1.2, y - size * 1.2, size * 2.4, size * 2.4);
+        c.translate(x - size * .36 + w8 * size * 2, y - size * .5); c.rotate(-.62); const g = c.createLinearGradient(0, -size * .2, 0, size * .2); g.addColorStop(0, 'rgba(255,255,255,.92)'); g.addColorStop(1, 'rgba(255,255,255,.08)'); c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, size * .34, size * .15, 0, 0, TAU); c.fill();
+      }
+      c.restore();
+    }
     c.globalAlpha = 1;
   }
 

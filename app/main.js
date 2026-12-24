@@ -10,6 +10,7 @@ import { ACK, BUNDLE, Line, THEIRS, ackFor, readAck } from '../src/line.js';
 import { pack } from '../src/recording.js';
 import { newId } from '../src/room.js';
 import { FILM, FILMED } from '../src/film.js';
+import { PHOTO } from '../src/portrait.js';
 import { shrink } from './picture.js';
 import { relay } from './relay.js';
 import { startPretend } from './pretend.js';
@@ -18,7 +19,7 @@ import files from 'pages';                          // the built pages, put in b
 const PORT = Number(process.env.STILL_HERE_PORT) || 4310, NEAR = PORT + 1, folder = process.cwd();
 const PRETEND = process.argv.includes('--practice'), IDLE = 10 * 60_000;
 const settingsAt = path.join(folder, 'still-here-settings.json');
-let settings = { name: '', look: { hair: 'short', skin: 1, glasses: false, beard: false }, relay: '', video: true, minutes: [] };
+let settings = { name: '', look: { hair: 'short', skin: 1, glasses: false, beard: false }, relay: '', video: true, photo: true, minutes: [] };
 try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsAt, 'utf8')) }; } catch { /* first time */ }
 const save = () => fs.writeFileSync(settingsAt, JSON.stringify(settings, null, 2));
 
@@ -100,7 +101,7 @@ function connect() {
       const b = new Uint8Array(data);
       if (!phone.answered) return; phoneAt = gotAt;
       if (b[0] === ACK && b.length === 4) { line.now = clock(); line.ack(...readAck(b)); }
-      else if (b[0] === FILM || b[0] === FILMED) page?.send(b);
+      else if (b[0] === FILM || b[0] === FILMED || b[0] === PHOTO) page?.send(b);
       else if (b[0] === BUNDLE && b.length >= 3) { owed = (b[1] << 8) | b[2]; owedAt = Date.now(); const copy = b.slice(); copy[0] = THEIRS; page?.send(copy); }
       return;
     }
@@ -118,7 +119,7 @@ function connect() {
   me.onerror = () => { relayProblem = hosted() ? 'Can\'t reach the relay. Trying again.' : 'The link isn\'t ready. Trying again.'; };
   me.onclose = () => { if (me !== ws) return; relayOk = false; phone.here = phone.answered = phone.video = false; line?.leave(); tell(); if (camera) setTimeout(connect, Math.min(8000, 500 * 1.7 ** tries++)); };
 }
-const hello = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'hello', name: settings.name || 'Someone', look: settings.look, session, madeUp: PRETEND })); };
+const hello = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'hello', name: settings.name || 'Someone', look: settings.look, photo: settings.photo, session, madeUp: PRETEND })); };
 
 async function keep() {
   const now = clock(), from = Math.max(0, now - 60_000), here = kept.filter((e) => e.kind === 'status' && e.t <= from).at(-1)?.present ?? false;
@@ -143,7 +144,7 @@ const linkBase = () => hosted() || `http://${lan() ?? 'localhost'}:${NEAR}`;
 function state() {
   return {
     type: 'state', stage, hint, trouble, detail, them, quiet: phone.incall ? Date.now() - phoneAt : 0, practice: PRETEND, hasKey: PRETEND || !!key(), name: settings.name, look: settings.look,
-    link: camera ? `${linkBase()}/c/${room}` : '', hosted: !!hosted(), relay: settings.relay, relayOk, relayProblem, phone, muted, heartHidden, video: settings.video && !PRETEND,
+    link: camera ? `${linkBase()}/c/${room}` : '', hosted: !!hosted(), relay: settings.relay, relayOk, relayProblem, phone, muted, heartHidden, video: settings.video && !PRETEND, photo: settings.photo,
     waited: camera ? Math.round((Date.now() - startedAt) / 1000) : 0,
     net: line && phone.answered ? { level: line.level, kbps: line.speed, using: line.using, sent: line.sentBytes, late: Math.round(line.backlog()) } : null,
     cap: line && line.cap !== Infinity ? line.cap : null,
@@ -156,6 +157,7 @@ async function order(m) {
   if (m.do === 'setup') {
     if (typeof m.name === 'string') settings.name = m.name.trim().slice(0, 24);
     if (m.look) settings.look = { hair: String(m.look.hair), skin: Number(m.look.skin) || 0, glasses: !!m.look.glasses, beard: !!m.look.beard };
+    if (typeof m.photo === 'boolean') settings.photo = m.photo;
     if (m.key) settings.key = String(m.key).trim();
     if (typeof m.relay === 'string') settings.relay = address(m.relay);
     save(); hello();
@@ -198,6 +200,7 @@ server.on('upgrade', (req, socket, head) => {
     if (session) page.send(JSON.stringify({ type: 'session', session })); if (line) { line.sender.again(line.now); }
     s.on('message', (data, binary) => {
       if (binary) {                 // your voice: when it started, then the sound
+        if (data[0] === PHOTO) { if (settings.photo && phone.answered && ws?.readyState === 1) { ws.send(data); first('your picture was sent'); } return; }
         if (data[0] === FILM || data[0] === FILMED) { if (phone.answered && ws?.readyState === 1 && ws.bufferedAmount < 60_000) ws.send(data); return; }
         if (!camera || muted || data.length < 10) return;
         event({ kind: 'voice', t: data.readDoubleLE(1) - t0, piece: new Uint8Array(data.subarray(9)) }); return;

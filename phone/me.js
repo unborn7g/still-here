@@ -3,13 +3,14 @@
 import { Line, unbundle } from '../src/line.js';
 import { Readings } from '../src/readings.js';
 import { Receiver } from '../src/receiver.js';
+import { Snapper } from '../src/portrait.js';
 import { newId } from '../src/room.js';
 import { Tracker } from '../src/tracker.js';
 import { VideoOut } from '../src/video.js';
 import { HEAR, Microphone, canListen } from '../src/voice.js';
 
 const EYES = { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } };
-const spare = async () => (await import(/* @vite-ignore */ new URL('/spare.js', location.href).href)).spare();
+const spare = async () => (await import(/* @vite-ignore */ new URL('/spare.js', document.baseURI).href)).spare();
 
 export class Me {
   t0 = Date.now(); session = newId(); camera = 'off'; mic = 'off'; stream = null; echo = new Receiver(); joined = false; askedAt = 0; weakSince = 0;
@@ -20,12 +21,14 @@ export class Me {
     this.line.sender.heartHidden = true; this.line.sender.own = true;       // a phone can't read a heartbeat, so it never claims one
     this.line.crowded = () => this.video?.rest();
     this.readings = new Readings((e) => { if (e.t >= 0) this.line.take(e); });
-    this.tracker = new Tracker(preview, (at, points) => { this.line.sender.rate = this.tracker.rate; if (points) this.readings.face(at - this.t0, points); else this.readings.say(at - this.t0); }, () => changed());
+    this.tracker = new Tracker(preview, (at, points) => { this.line.sender.rate = this.tracker.rate; if (points) { this.readings.face(at - this.t0, points); if (this.photo) this.snap.offer(points); } else this.readings.say(at - this.t0); }, () => changed());
+    // One small picture, taken here and cut out here, so the dots look like you. It's sent once per call, when the line is good.
+    this.snap = new Snapper(() => preview, () => fetch('/face/cutout.bin').then((r) => { if (!r.ok) throw new Error('cutout'); return r.arrayBuffer(); })); this.snap.done = () => changed();
     this.timer = setInterval(() => this.tick(), 30);
   }
   get now() { return Date.now() - this.t0; }
   get able() { return !!(globalThis.isSecureContext && navigator.mediaDevices?.getUserMedia); }
-  about() { return { type: 'me', session: this.session, camera: this.camera, mic: this.mic, tracker: this.tracker.state, look: this.look }; }
+  about() { return { type: 'me', session: this.session, camera: this.camera, mic: this.mic, tracker: this.tracker.state, look: this.look, photo: this.photo }; }
 
   // One question for both, so there's one box to tap. If there's no camera, the voice still goes.
   async open() {
@@ -66,7 +69,8 @@ export class Me {
     this.changed();
   }
 
-  join() { this.joined = true; this.joinedAt = Date.now(); this.line.now = this.now; this.line.join(); if (this.eye) this.video.begin().catch((err) => console.warn('video', err)); }
+  photo = true; sent = false;
+  join() { this.joined = true; this.sent = false; this.joinedAt = Date.now(); this.line.now = this.now; this.line.join(); if (this.eye) this.video.begin().catch((err) => console.warn('video', err)); }
   leave() { this.joined = false; this.line.leave(); this.video?.close(); }
   hear(m) { if ('seeing' in m && m.seeing) this.line.sharing = true; return this.video?.hear(m); }
   end() { this.over = true; clearInterval(this.timer); this.leave(); this.video?.end(); this.tracker.stop(); this.tracker.pause(); this.tracker.worker?.terminate(); this.microphone?.stop(); this.shut(); }
@@ -75,6 +79,7 @@ export class Me {
   tick(down = this.down) {
     const t = this.now; if (this.camera === 'on' && this.tracker.state === 'ready') this.readings.say(t);      // until it can look, it can't say nobody's there
     this.line.tick(t);
+    if (this.photo && !this.sent && this.joined && this.snap.bytes && this.line.level === 'face' && this.line.backlog() < 300) { this.sent = true; this.send(this.snap.bytes); }
     // Setting up video takes messages of its own, so not while things are queued.
     if (this.video) { this.video.line = this.line.backlog() > 1000 ? 'busy' : this.line.level; this.video.apply(); }
     if (this.camera !== 'on' || !this.joined || Date.now() - this.askedAt < 1000) return; this.askedAt = Date.now();

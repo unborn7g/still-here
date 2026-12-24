@@ -2,6 +2,9 @@
 import { Figure } from '../src/figure.js';
 import { ACK, BUNDLE, ackFor, readAck, unbundle } from '../src/line.js';
 import { FILM, FILMED } from '../src/film.js';
+import { bar, glass } from '../src/glass.js';
+import { Pop } from '../src/pop.js';
+import { PHOTO, read } from '../src/portrait.js';
 import { chooser } from '../src/looks.js';
 import { Opening, Receiver } from '../src/receiver.js';
 import { warm } from '../src/tracker.js';
@@ -9,7 +12,7 @@ import { View } from '../src/view.js';
 import { VideoIn } from '../src/video.js';
 import { Speaker } from '../src/voice.js';
 import { Me } from './me.js';
-import { $, cover, ending, pose, set, show, uncover } from './screen.js';
+import { $, brief, cover, ending, pose, set, show, uncover } from './screen.js';
 
 const LOOK = { hair: 'short', skin: 2, glasses: false, beard: false };
 const memory = { get: () => { try { return { ...LOOK, ...JSON.parse(localStorage.getItem('still-here-look')) }; } catch { return { ...LOOK }; } }, put: (v) => { try { localStorage.setItem('still-here-look', JSON.stringify(v)); } catch { /* private browsing */ } } };
@@ -17,9 +20,11 @@ const NO = { level: 'waiting', layers: {}, face: null, breath: null, beat: null,
 
 export function call(room) {
   let ws = null, hello = null, here = false, answered = false, over = false, tries = 0, gotAt = Date.now(), before = null, me = null, told = '', weakAt = 0;
-  let phone = new Receiver(), opening = new Opening(), figure = new Figure(), speaker = null, warming = null, warmed = false, owed = null, owedAt = 0, ackAt = 0, look = memory.get();
-  const sound = import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null), mine = new View($('mine'), $('preview'));
-  document.body.classList.add('call'); mine.look(look);
+  let phone = new Receiver(), opening = new Opening(), figure = new Figure(), speaker = null, warming = null, warmed = false, owed = null, owedAt = 0, ackAt = 0, look = memory.get(), theirPhoto = null, since = 0, miniMs = 0;
+  const sound = import(/* @vite-ignore */ new URL('/sound.js', document.baseURI).href).catch(() => null), mine = new View($('mine'), $('preview'));
+  document.body.classList.add('call'); mine.look(look); bar($('live')); glass($('look'), $('looks'));
+  const pop = new Pop({ frame: $('pop'), them: $('stage'), me: $('mine'), size: () => (innerWidth >= 800 ? [246, 190] : innerWidth > innerHeight ? [150, 116] : [Math.round(Math.min(128, innerWidth * .31)), Math.round(Math.min(172, innerWidth * .42))]),
+    room: () => (innerWidth >= 800 ? { side: 24, top: 24, bottom: 24 } : { side: 12, top: 12, bottom: innerWidth > innerHeight ? 12 : 106 }), onSwap: (on) => { set('name', on ? 'You' : hello?.name ?? ''); $('pop').setAttribute('aria-label', `${on ? hello?.name ?? 'Them' : 'Your camera'}. Tap to swap the two views, or use the arrow keys to move it`); figure.drawn = mine.figure.drawn = ''; } });
   $('label').textContent = 'Connecting';
 
   const say = (o) => { if (ws?.readyState === 1) ws.send(typeof o === 'string' || o instanceof Uint8Array ? o : JSON.stringify(o)); };
@@ -29,7 +34,7 @@ export function call(room) {
     pose(hello?.look, !!(hello && here));
     const eyes = globalThis.isSecureContext && navigator.mediaDevices?.getUserMedia;
     if (hello && here && eyes && !hello.madeUp && !warming) warm((warming = new AbortController()).signal).then((ok) => { warmed = ok; });
-    if (hello && here) cover({ big: hello.name, small: 'is calling', button: 'Answer', note: hello.madeUp ? 'Practice call with made-up movement. Nobody is really calling.' : eyes ? 'Your phone will ask to use the camera and microphone. If the network gets weak, drawings that move as you both do take over.' : 'You\'ll see them on video. If your network gets weak, a drawing that moves as they do takes over.' });
+    if (hello && here) cover({ big: hello.name, small: 'is calling', button: 'Answer', note: hello.madeUp ? 'Practice call with made-up movement. Nobody is really calling.' : eyes ? `You'll be asked for your camera and microphone. ${look.photo === false ? '' : 'One small picture of you is sent when the call starts, so you still look like you if the network drops.'}` : 'You\'ll see them on video. If your network gets weak, a picture of them made of dots takes over.' });
     else cover({ big: 'Not calling yet', note: 'Keep this page open. It will change when they call.' });
   };
 
@@ -45,6 +50,7 @@ export function call(room) {
       if (typeof data === 'string') return data === 'pong' ? null : control(JSON.parse(data));
       const bytes = new Uint8Array(data); if (!answered) return;
       if (bytes[0] === ACK) { if (me?.joined && bytes.length === 4) { me.line.now = me.now; me.line.ack(...readAck(bytes)); } return; }
+      if (bytes[0] === PHOTO) return read(bytes).then((p) => { if (hello?.photo !== false) theirPhoto = figure.photo = p; }, (err) => console.warn('picture', err));
       if (bytes[0] === FILM) return video.take(bytes);
       if (bytes[0] === FILMED) return me?.video?.got(bytes);
       if (bytes[0] !== BUNDLE) return;
@@ -67,10 +73,10 @@ export function call(room) {
   function answer() { told = JSON.stringify(me.about()); say({ type: 'answer', me: me.about() }); if (here) me.join(); }
   function control(m) {
     if (m.type === 'hello') {
-      if (m.session !== hello?.session) { phone = new Receiver(); opening = new Opening(); figure = new Figure(m.look); }
+      if (m.session !== hello?.session) { phone = new Receiver(); opening = new Opening(); figure = new Figure(m.look); theirPhoto = null; }
       else if (JSON.stringify(m.look) !== JSON.stringify(hello.look)) figure.look = { ...figure.look, ...m.look };
-      hello = m; here = true; set('name', m.name);
-      $('label').textContent = m.madeUp ? 'Made-up movement' : 'Live'; document.title = `${m.name} is calling`;
+      hello = m; here = true; if (!pop.swapped) set('name', m.name); if (m.photo === false) theirPhoto = figure.photo = null;
+      if (!answered) $('label').textContent = m.madeUp ? 'Made-up movement' : ''; document.title = `${m.name} is calling`;
       if (!answered) $('end').hidden = true;             // they're calling again
       waiting();
     } else if (m.type === 'rtc') { if (answered) (m.way === 'up' ? me.hear(m) : video.hear(m))?.catch((err) => console.warn('video', err)); }
@@ -78,18 +84,19 @@ export function call(room) {
     else if (m.type === 'bye') { if (answered) { hang(); ending('Call ended', `${hello?.name ?? 'They'} ended the call.`, ''); } answered = false; hello = null; here = false; waiting(); }
   }
 
-  const hang = () => { answered = false; video.close(); document.body.classList.remove('video', 'incall', 'lost'); $('looks').hidden = true; me?.end(); me = null; speaker?.hush(); navigator.vibrate?.(0); };
+  const hang = () => { answered = false; video.close(); document.body.classList.remove('video', 'incall', 'lost'); $('looks').hidden = true; pop.show(false); theirPhoto = figure.photo = null; $('look').hidden = true; set('popword', ''); me?.end(); me = null; speaker?.hush(); navigator.vibrate?.(0); };
+  const name = (el, text) => { el.setAttribute('aria-label', text); el.title = text; };
   // What you've switched on, told to the other side whenever it changes.
   function changed() {
-    if (!me) return; me.look = look; const now = JSON.stringify(me.about()); if (answered && now !== told) { told = now; say(me.about()); }
+    if (!me) return; me.look = look; me.photo = look.photo !== false; mine.figure.photo = me.photo ? me.snap.portrait : null; mine.figure.drawn = ''; const now = JSON.stringify(me.about()); if (answered && now !== told) { told = now; say(me.about()); }
     const eyes = me.able, mic = me.mic === 'on', cam = me.camera === 'on';
-    speaker?.route(mic); $('talk').hidden = $('look').hidden = $('camera').hidden = !eyes; $('mine').hidden = !eyes || me.camera === 'asking';
-    $('talk').setAttribute('aria-pressed', !mic); set('talktext', { blocked: 'Mic blocked', none: 'No mic', off: 'Unmute' }[me.mic] ?? 'Mute');
-    $('camera').setAttribute('aria-pressed', !cam); set('cameratext', { blocked: 'Camera blocked', none: 'No camera', off: 'Camera on' }[me.camera] ?? 'Camera off');
+    speaker?.route(mic); $('talk').hidden = $('look').hidden = $('camera').hidden = !eyes; $('mine').hidden = !eyes || me.camera === 'asking'; pop.show(!$('mine').hidden);
+    $('talk').setAttribute('aria-pressed', !mic); name($('talk'), { blocked: 'Microphone blocked', none: 'No microphone', off: 'Unmute' }[me.mic] ?? 'Mute');
+    $('camera').setAttribute('aria-pressed', !cam); name($('camera'), { blocked: 'Camera blocked', none: 'No camera', off: 'Turn camera on' }[me.camera] ?? 'Turn camera off');
   }
   $('answer').onclick = async () => {
     warming?.abort();
-    answered = true; uncover(); document.body.classList.add('incall'); phone = new Receiver(); opening = new Opening(); $('end').hidden = true;
+    answered = true; uncover(); document.body.classList.add('incall'); phone = new Receiver(); opening = new Opening(); $('end').hidden = true; since = Date.now();
     speaker ??= new Speaker(); speaker.ctx.resume();
     me = new Me($('preview'), say, changed); me.look = look; me.warmed = warmed; mine.fresh(look); me.open(); answer(); changed();
     navigator.wakeLock?.request('screen').catch(() => {});
@@ -98,8 +105,9 @@ export function call(room) {
   $('hang').onclick = () => { say({ type: 'hung' }); hang(); ending('Call ended', 'You ended the call.', 'Rejoin'); };
   $('again').onclick = () => { $('end').hidden = true; if (over) { over = false; connect(); } answered = false; waiting(); };
   $('talk').onclick = () => me?.flipMic(); $('camera').onclick = () => me?.flipCamera();
-  const paintLooks = chooser($('hair'), $('you'), (part) => { look = { ...look, ...part }; memory.put(look); mine.look(look); paintLooks(look); changed(); });
-  $('look').onclick = () => { paintLooks(look); $('looks').hidden = false; $('done').focus(); }; $('done').onclick = () => { $('looks').hidden = true; $('look').focus(); };
+  const paintLooks = chooser($('hair'), $('you'), (part) => { look = { ...look, ...part }; memory.put(look); mine.look(look); paintLooks(look); changed(); }), photoSwitch = () => { const on = look.photo !== false; $('usephoto').setAttribute('aria-checked', on); $('looks').classList.toggle('withphoto', on); };
+  $('usephoto').onclick = () => { look = { ...look, photo: look.photo === false }; memory.put(look); if (me && look.photo) me.sent = false; photoSwitch(); changed(); };
+  $('look').onclick = () => { paintLooks(look); photoSwitch(); $('looks').hidden = false; $('done').focus(); }; $('done').onclick = () => { $('looks').hidden = true; $('look').focus(); };
 
   addEventListener('online', () => { if (ws?.readyState !== 1) { tries = 0; ws?.close(); connect(); } });
   addEventListener('pagehide', () => { if (answered) say({ type: 'hung' }); });
@@ -112,12 +120,13 @@ export function call(room) {
     if (quiet > 24000) { gotAt = Date.now(); const old = ws; ws = null; old.close(); me?.leave(); connect(); } else if (quiet > 11000 && quiet % 4000 < 260) say('ping');
   }, 250);
 
-  const YOU = { video: '', face: 'They see your drawing', voice: 'They can only hear you', here: 'They know you\'re here', nothing: 'Not reaching them' };
+  const YOU = { video: '', face: 'They see you as dots', voice: 'They can only hear you', here: 'They know you\'re here', nothing: 'Not reaching them' };
   function self(ms, now) {
     if (!me || $('mine').hidden) return;
     const reach = me.reaching, young = me.joined && now - me.joinedAt < 5000, on = me.camera === 'on', real = on && (reach === 'video' || young || (me.tracker.state !== 'ready' && reach !== 'nothing'));
-    mine.draw(on ? me.echo.look(now) : NO, ms, { real, outline: !on }); $('mine').classList.toggle('faint', on && !young && (reach === 'nothing' || (real && reach !== 'video')));
-    set('mineword', !on ? 'Camera is off' : young && reach !== 'video' ? '' : reach === 'face' || reach === 'video' || me.mic === 'on' || reach !== 'voice' ? YOU[reach] : YOU.here);
+    // A corner this small looks the same at a dozen pictures a second, which leaves a slow phone's time for the big one.
+    miniMs += ms; if (pop.swapped || real || miniMs > 80) { mine.draw(on ? me.echo.look(now) : NO, miniMs, { real, outline: !on }); miniMs = 0; } $('mine').classList.toggle('faint', on && !young && (reach === 'nothing' || (real && reach !== 'video')));
+    set('popword', pop.swapped ? brief : !on ? 'Camera is off' : young && reach !== 'video' ? '' : reach === 'face' || reach === 'video' || me.mic === 'on' || reach !== 'voice' ? YOU[reach] : YOU.here);
   }
   const frame = (t) => {
     const ms = Math.min(100, t - (before ?? t)); before = t;
@@ -125,6 +134,7 @@ export function call(room) {
       const now = Date.now(), seen = opening.ease(phone.look(now), now), real = video.look();
       for (const h of phone.takeVoice(now)) speaker?.play(h);
       show(seen, figure, hello.name, ms, true, real);
+      const s = Math.floor((now - since) / 1000); set('label', pop.swapped ? `What ${hello.name} sees` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${hello.madeUp ? ' · Made-up movement' : ''}`);
       if (real || seen.level === 'face') weakAt = 0; else weakAt ||= now;
       if (me) me.down = weakAt && now - weakAt > 1500 ? 'weak' : 'fine';
       self(ms, now);
@@ -132,6 +142,6 @@ export function call(room) {
     requestAnimationFrame(frame);
   };
   connect(); waiting(); requestAnimationFrame(frame);
-  if (location.search.includes('test')) globalThis.stillHere = { get seen() { return phone.look(Date.now()); }, get late() { return Math.round(phone.voiceDelay); }, get heard() { return speaker?.heard ?? 0; }, get answered() { return answered; }, get packets() { return phone.packets; }, get video() { return video.showing; }, get frames() { return video.times.length; },
+  if (location.search.includes('test') || globalThis.previewKit) globalThis.stillHere = { get seen() { return phone.look(Date.now()); }, get late() { return Math.round(phone.voiceDelay); }, get heard() { return speaker?.heard ?? 0; }, get answered() { return answered; }, get their() { return theirPhoto; }, get figure() { return figure; }, get mini() { return mine.figure; }, get mine() { return me?.snap.portrait; }, get myself() { return me; }, pop, get packets() { return phone.packets; }, get video() { return video.showing; }, get frames() { return video.times.length; },
     get me() { return me && { camera: me.camera, mic: me.mic, tracker: me.tracker.state, rate: Math.round(me.tracker.rate), took: Math.round(me.tracker.took), level: me.line.level, kbps: Math.round(me.line.kbps * 10) / 10, reaching: me.reaching, video: me.video && { sending: me.video.sending, seen: me.video.seen, kbps: Math.round(me.video.kbps), rest: Math.max(0, me.video.restUntil - Date.now()) } }; } };
 }

@@ -9,3 +9,4 @@
 - **opus-decoder**, by Ethan Halsall, MIT License. It contains **libopus**, Copyright Xiph.Org and contributors, BSD 3-Clause License. Plays the voice on the phone.
 - **libopus-wasm**, Copyright (c) 2026 openclaw, MIT License. It contains **libopus**, Copyright Xiph.Org and contributors, BSD 3-Clause License. Records the voice on phones that can't do it themselves.
 - **qrcode-generator**, Copyright (c) 2009 Kazuhiko Arase, MIT License. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
+- **MediaPipe Selfie Segmentation** (`phone/face/cutout.bin`), Copyright The MediaPipe Authors, Apache License 2.0. The model's numbers, repacked into a smaller file. `src/cutout.js` runs them. Licence: `madeup/MEDIAPIPE-LICENSE.txt`.

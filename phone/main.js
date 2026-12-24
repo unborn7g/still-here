@@ -1,7 +1,9 @@
+import { dress, glass } from '../src/glass.js';
 import { call } from './call.js';
 import { replay } from './replay.js';
 import { $, size } from './screen.js';
 
+dress(); glass($('answer'), $('again'), $('knob')); $('answer').dataset.rim = 34; $('knob').dataset.rim = 14;
 const [, kind, id] = location.pathname.split('/');
 try {
   size();

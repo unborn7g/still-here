@@ -34,6 +34,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 summary{cursor:pointer;color:var(--soft)}details[open] summary{margin-bottom:12px}
 #hair{display:grid;grid-template-columns:repeat(7,minmax(0,88px));gap:8px}
 .head{padding:0;aspect-ratio:1;border-radius:50%;background:#2338c4;overflow:hidden}.head canvas{display:block;width:100%;height:100%}.head:hover{outline:2px solid var(--line)}.head[aria-pressed=true]{outline:4px solid var(--white);outline-offset:-1px}
+.photo{display:flex;gap:14px;align-items:start;cursor:pointer}.photo input{width:24px;height:24px;margin:2px 0 0;accent-color:#fff;flex:none}.photo b{display:block;font-weight:600}.photo .dim{display:block;font-size:16px;line-height:1.35}
 #you{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.tone{width:40px;height:40px;border-radius:50%;padding:0}.tone[aria-pressed=true]{outline:4px solid var(--white);outline-offset:3px}.tone:last-of-type{margin-right:10px}
 .chip{border-radius:99px;padding:9px 18px;box-shadow:inset 0 0 0 2px var(--line)}.chip[aria-pressed=true]{background:var(--white);color:var(--ink);box-shadow:none}
 .pill{background:var(--white);color:var(--ink);border-radius:99px;min-height:66px;padding:0 40px;font-size:22px;font-weight:600;justify-self:start}
@@ -59,37 +60,35 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 #kept{list-style:none;margin:0;padding:0;display:grid;gap:10px}#kept li{display:flex;gap:16px;align-items:baseline}#kept span{margin-right:auto}#kept button,#kept a{color:var(--white)}
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--white);color:var(--ink);border-radius:99px;padding:12px 22px;z-index:5}
 /* in a call: they fill the window, you sit in the corner, the details slide in */
-#them{position:fixed;inset:0;overflow:hidden;background:var(--sky)}#them>canvas{position:absolute;inset:0;width:100%;height:100%}
+#them>canvas{position:absolute;inset:0;width:100%;height:100%}
 #them .soft,#them .real{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .8s}#them.video .soft,#them.video .real{opacity:1}
 #them .soft canvas{position:absolute;inset:-8%;width:116%;height:116%;filter:blur(28px) brightness(.55)}
 #them .real video{position:absolute;left:0;top:0;max-width:none;object-fit:fill;transform-origin:0 0}
 #them::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#0b1030a6,transparent 20%,transparent 72%,#0b1030cc);opacity:0;transition:opacity .8s}#them.video::after{opacity:1}
-#them header{position:absolute;left:3.300vw;top:28px;z-index:2;max-width:46vw}
-#them h1{font-size:36px;line-height:1;overflow-wrap:anywhere}#them header p{margin:8px 0 0;font-size:18px}
+#callhead{position:fixed;left:24px;top:24px;z-index:6;display:flex;align-items:center;gap:14px;max-width:46vw;text-shadow:0 0 14px #0b103080}
+#callhead h1{font-size:32px;line-height:1.05;padding:0;overflow-wrap:anywhere}#callhead p{margin:3px 0 0;font-size:17px;line-height:1.25;font-variant-numeric:tabular-nums}
+[data-pop=tl] #callhead{left:auto;right:24px;flex-direction:row-reverse;text-align:right}
+#them.small .words{display:none}#them.small::after{display:none}
 #them .words{position:absolute;inset:0;opacity:0;pointer-events:none}#them .words.on{opacity:1}
 #them .two .a,#them .two .b{top:41%;translate:0 -50%;font-size:min(15.200vw,34vh)}#them .two .a{left:3.300vw}#them .two .b{right:3.300vw}
-#them .words.since .a{font-size:min(24vw,50vh)}#them .words.since .a.long{font-size:min(11vw,30vh)}#them .words.since .b{font-size:min(8.200vw,20vh);line-height:.86;white-space:normal;width:min-content}
+#them .words.since .a{font-size:min(24vw,50vh)}#them .words.since .a.long{font-size:min(11vw,30vh)}#them .words.since .b{font-size:min(5.200vw,12vh);line-height:.86;white-space:normal;width:min-content}
 #them .words .over{position:absolute;left:3.300vw;top:calc(41% - min(14.500vw,31vh));font-size:22px;font-weight:600}
 #them .words b:not(.two){position:absolute;left:3.300vw;bottom:190px;font-size:min(8vw,110px);line-height:.9}
 #them .words .small{position:absolute;left:3.300vw;bottom:124px;font-size:21px;max-width:30ch;line-height:1.3}
-#bar{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:4;transition:left .35s;display:flex;gap:12px}
-#bar button{display:grid;justify-items:center;gap:6px;min-width:84px;font-size:15px;white-space:nowrap}
-#bar svg{width:58px;height:58px;padding:16px;border-radius:50%;background:#0b1030a6;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.slash{opacity:0}[aria-pressed=true]>svg .slash{opacity:1}
-#bar button[aria-pressed=true] svg{background:var(--white);color:var(--ink)}#bar #barend svg{background:var(--ink);box-shadow:inset 0 0 0 2px #ffffff80}#bar button:focus-visible{outline:0}#bar button:focus-visible svg{outline:3px solid var(--white);outline-offset:3px}
 body.incall{display:block}
-.incall #picture{position:fixed;z-index:3;right:24px;top:24px;width:clamp(180px,17vw,290px);aspect-ratio:4/3;border-radius:14px;box-shadow:0 0 0 2px #ffffffb3;transition:right .35s}
+.incall #picture{position:fixed;container-type:normal}
 .incall #picture>canvas,.incall #picture #real{transform:scaleX(-1)}
-.incall #tag{left:0;right:0;top:auto;bottom:0;max-width:none;font-size:15px;line-height:1.2;text-align:center;padding:22px 12px 10px;background:linear-gradient(transparent,#0b1030d9 50%)}.incall #tag:empty{display:none}
+.incall #tag{display:none}
 .incall #words{display:none}.incall #picture.faint>canvas,.incall #picture.faint #real{filter:saturate(.25) brightness(.6)}
-.incall main{position:fixed;z-index:3;right:0;top:0;bottom:0;width:min(480px,100vw);background:var(--ink);padding:34px 30px 40px;transform:translateX(100%);visibility:hidden;transition:transform .35s,visibility .35s;align-content:start}
-.incall.details main{transform:none;visibility:visible}.incall.details #bar{left:calc(50% - 240px)}.incall.details #picture{right:504px}
+.incall main{position:fixed!important;z-index:7;right:12px;top:12px;bottom:12px;width:min(468px,100vw);--tint:#0b1030d1;border-radius:34px;padding:34px 30px 40px;transform:translateX(110%);visibility:hidden;transition:transform .5s var(--spring),visibility .35s;align-content:start}
+.incall.details main{transform:none;visibility:visible}.callbar{transition:left .5s var(--spring)}.incall.details .callbar{left:calc(50% - 240px)}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
 @media (max-width:900px){body{grid-template-columns:1fr;grid-template-rows:44vh minmax(0,1fr)}main{padding:24px}#picture{min-height:0}}
 @media (max-height:760px){main{padding-block:26px;gap:18px}}
 </style>
 </head>
 <body>
-<div id="them" hidden><div class="words"><p class="over"></p><b class="big"></b><span class="small"></span></div><canvas role="img" aria-label="The person you're calling"></canvas><div class="soft"><canvas id="soft" width="32" height="24"></canvas></div><div class="real"><video id="themv" autoplay muted playsinline></video></div><header><h1 id="themname"></h1><p id="themline"></p></header></div>
+<div id="them" hidden><div class="words"><p class="over"></p><b class="big"></b><span class="small"></span></div><canvas role="img" aria-label="The person you're calling"></canvas><div class="soft"><canvas id="soft" width="32" height="24"></canvas></div><div class="real"><video id="themv" autoplay muted playsinline></video></div></div>
 <div id="picture"><canvas id="canvas" role="img" aria-label="The drawing they see"></canvas><div id="real"><canvas id="cam"></canvas></div><p id="tag"></p><div id="words" hidden><p id="over"></p><b id="big"></b><span id="small"></span></div></div>
 <main>
   <div id="bad" role="alert" hidden><p id="badtext"></p><p id="badmore" style="font-size:14px"></p></div>
@@ -97,6 +96,8 @@ body.incall{display:block}
     <h1>Be there when video can't</h1>
     <p>A video call that doesn't drop. When their network gets too weak for your face, a drawing that moves as you do takes over.</p>
     <label class="field">Your name<input id="name" type="text" maxlength="24" autocomplete="off" placeholder="What they call you"></label>
+    <label class="photo"><input type="checkbox" id="usephoto" checked><span><b>Make the dots look like me</b><span class="dim">One small picture of you is taken when the camera starts and sent to the person you call. It isn't kept after the call.</span></span></label>
+    <p class="dim" id="ordraw">If that's off, this drawing is used:</p>
     <div id="hair" role="group" aria-label="Hair"></div>
     <div id="you"></div>
     <label class="field" id="keyfield">Your Presage key<input id="key" type="password" autocomplete="off" placeholder="Paste it here. It stays on this computer."></label>
@@ -116,6 +117,7 @@ body.incall{display:block}
       <ul id="sent">
         <li id="s-video"><span id="videotext">Video</span><button id="videobutton">Turn off</button></li>
         <li id="s-face"><span>76 face points</span></li>
+        <li id="s-photo"><span>One small picture of you</span></li>
         <li id="s-voice"><span id="voicetext">Voice</span><button id="mute">Mute</button></li>
         <li id="s-breath"><span id="breathtext">Breathing</span></li>
         <li id="s-pulse"><span>Heartbeat</span><button id="heart">Hide</button></li>
@@ -127,11 +129,12 @@ body.incall{display:block}
   </section>
   <section id="keptbox" hidden><h2>Kept minutes</h2><p class="dim" id="keptnote"></p><ul id="kept"></ul></section>
 </main>
-<nav id="bar" aria-label="Call" hidden>
-  <button id="barmic" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg><span id="barmictext">Mute</span></button>
-  <button id="barcam" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 11l6-3.500v9L15 13z"/><path class="slash" d="M4 4l16 16"/></svg><span id="barcamtext">Video off</span></button>
-  <button id="barmore" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Details</span></button>
-  <button id="barend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1.500v-2.500a11 11 0 0 0-6 0v2.500L5 17z"/></svg><span>End call</span></button>
+<header id="callhead" hidden><button id="barmore" class="small-round" aria-pressed="false" aria-label="Call details" title="Call details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button><div><h1 id="themname"></h1><p id="themline"></p></div></header>
+<button id="pop" aria-label="Your camera. Tap to swap the two views, or use the arrow keys to move it" hidden></button><p id="popword"></p>
+<nav id="bar" class="callbar" aria-label="Call" hidden>
+  <button id="barmic" aria-pressed="false" aria-label="Mute"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
+  <button id="barcam" aria-pressed="false" aria-label="Turn camera off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="6" width="12.500" height="12" rx="3.500"/><path d="M15 11l6-3.500v9L15 13z"/><path class="slash" d="M4 4l16 16"/></svg></button>
+  <button id="barend" class="hang" aria-label="End call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.300 14.300C7.600 9 16.400 9 21.700 14.300c.5.5.5 1.200.1 1.800l-1.500 2c-.4.6-1.100.8-1.800.5l-3-1.200c-.6-.2-1-.8-1-1.400v-1.800a10.500 10.500 0 0 0-5 0V16c0 .6-.4 1.200-1 1.400l-3 1.200c-.7.3-1.400.1-1.800-.5l-1.500-2c-.4-.6-.4-1.300.1-1.800z"/></svg></button>
 </nav>
 <div id="toast" role="status" hidden></div><p id="spoken" role="status" style="position:fixed;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap"></p>
 <script type="module" src="window.js"></script>

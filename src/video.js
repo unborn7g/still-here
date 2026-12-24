@@ -151,7 +151,7 @@ export class VideoIn {
 // Places the video so the real face sits exactly where the drawn one does. That's what lets one melt into the other.
 export function lineUp(el, ratio, figure, box, whole) {
   const { S, ox, oy } = figure.settled(box.w, box.h), home = figure.home ?? { x: ratio / 2, y: .45, h: .4 };
-  const tall = ratio < 1 && whole.w > whole.h;             // a phone's upright picture on a wide screen: show all of its height
+  const tall = ratio < 1 && whole.w > whole.h && whole.w > 400;             // a phone's upright picture on a wide screen: show all of its height
   const k = Math.max(tall ? 0 : S / home.h, whole.h, tall ? 0 : whole.w / ratio), hold = (v, least) => Math.min(Math.max(0, least), Math.max(Math.min(0, least), v));
   const x = hold(box.x + ox - home.x * k, whole.w - k * ratio), y = hold(box.y + oy - home.y * k, whole.h - k);
   figure.onFace = { S: home.h * k, ox: x + home.x * k - box.x, oy: y + home.y * k - box.y };

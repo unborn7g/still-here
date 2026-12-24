@@ -56,16 +56,17 @@ footer{position:absolute;inset:auto 0 0;padding:0 var(--side) calc(16px + env(sa
 /* the network, as dots: what's left of it is bright */
 #track{position:relative;height:40px;display:flex;align-items:center}
 #track i{position:absolute;inset:14px 0;background:radial-gradient(circle closest-side,#fff 92%,transparent) 0 50%/12px 8px repeat-x;opacity:.3;pointer-events:none}
+#knob{position:absolute!important;top:0;left:calc((100% - 32px)*var(--v,1) - 14px);width:60px;height:40px;border-radius:99px;pointer-events:none;scale:.8;transition:scale .6s var(--spring)}#track:has(input:active) #knob{scale:1.12}#track input{z-index:1}
 #track i+i{opacity:1;clip-path:inset(0 calc(100% - var(--at,100%)) 0 0)}
 input[type=range]{-webkit-appearance:none;appearance:none;position:relative;width:100%;height:40px;margin:0;background:none;display:block;cursor:grab;touch-action:none}
 input[type=range]:active{cursor:grabbing}
 input[type=range]::-webkit-slider-runnable-track{height:32px;background:none}
 input[type=range]::-moz-range-track{height:32px;background:none}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;border-radius:50%;background:var(--white);border:0;box-shadow:0 0 0 5px var(--sky)}
-input[type=range]::-moz-range-thumb{width:32px;height:32px;border-radius:50%;background:var(--white);border:0;box-shadow:0 0 0 5px var(--sky)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;border-radius:50%;background:transparent;border:0}
+input[type=range]::-moz-range-thumb{width:32px;height:32px;border-radius:50%;background:transparent;border:0}
 input[type=range]:focus-visible{outline:0}
-input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(--sky),0 0 0 7px var(--white)}
-input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 4px var(--sky),0 0 0 7px var(--white)}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--white)}
+input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 3px var(--white)}
 #zones{display:grid;grid-template-columns:20fr 26fr 27fr 27fr;font-size:15px}
 #zones button{min-height:36px;text-align:left;color:var(--soft);white-space:nowrap}
 #zones button:last-child{text-align:right}
@@ -75,18 +76,18 @@ input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 4px var(--sky
 #clock{color:var(--soft);font-variant-numeric:tabular-nums;font-size:15px}
 
 /* in a call */
-body.call #replay{display:none}body:not(.call) #live{display:none}
-body.call #small{bottom:calc(140px + env(safe-area-inset-bottom))}
-body.call #big .b,body.call #big:not(.two){bottom:calc(206px + env(safe-area-inset-bottom))}
-body.incall #big .a{top:calc(84px + env(safe-area-inset-top));font-size:min(26vw,19svh)}
+body.call #replay{display:none}body:not(.incall) #live{display:none}
+body.incall #app{height:100%}
+#who{display:flex;align-items:baseline;gap:14px;min-width:0}
+body.incall header{align-items:center;gap:12px;padding-top:calc(14px + env(safe-area-inset-top));padding-left:16px;max-width:calc(100vw - var(--pw,0px) - 24px);z-index:5;pointer-events:none}body.incall header>*{pointer-events:auto}
+body.incall #who{display:block;text-shadow:0 0 14px #0b103080}body.incall #name{font-size:24px;line-height:1.05;padding-bottom:3px}body.incall #label{display:block;color:var(--white);font-variant-numeric:tabular-nums}
+body.incall[data-pop=tl] header{left:auto;right:0;padding-right:16px;flex-direction:row-reverse;text-align:right}
+body.call #small{bottom:calc(112px + env(safe-area-inset-bottom))}
+body.call #big .b,body.call #big:not(.two){bottom:calc(178px + env(safe-area-inset-bottom))}
+body.incall #big .a{top:calc(92px + env(safe-area-inset-top));font-size:min(26vw,19svh)}
 body.incall.lost #big .a{font-size:min(36vw,22svh)}body.incall.lost #big .a.long{font-size:min(20vw,18svh)}
-body.incall #over{top:calc(60px + env(safe-area-inset-top));max-width:58vw}
-#live{display:flex;justify-content:center;gap:4px;max-width:460px;margin:auto}
-#live button{flex:1;display:grid;justify-items:center;gap:7px;font-size:14px;line-height:1.1}
-#live svg{width:62px;height:62px;padding:18px;border-radius:50%;background:#0b103073;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#live button[aria-pressed=true] svg{background:var(--white);color:var(--ink)}.slash{opacity:0}[aria-pressed=true] .slash{opacity:1}
-#live #hang svg{background:var(--ink);padding:16px;box-shadow:inset 0 0 0 2px #ffffff80}
-#live button:focus-visible{outline:0}#live button:focus-visible svg{outline:3px solid var(--white);outline-offset:3px}
+body.incall #over{top:calc(72px + env(safe-area-inset-top));max-width:58vw}
+#stage.small #words,#stage.small #small{display:none}
 
 /* before and after a call */
 #ring,#end{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(56px + env(safe-area-inset-top)) 22px calc(26px + env(safe-area-inset-bottom))}
@@ -94,30 +95,30 @@ body.incall #over{top:calc(60px + env(safe-area-inset-top));max-width:58vw}
 #ring h2.long{font-size:clamp(44px,14vw,96px)}
 #ringsmall{margin:14px 0 auto;font-size:22px;line-height:1.25;max-width:24ch;text-wrap:balance}
 #ringlabel{margin-top:20px;max-width:36ch;font-size:16px;line-height:1.35;text-wrap:balance}
-.round{width:148px;height:148px;flex:none;border-radius:50%;background:var(--white);color:var(--ink);font-size:23px;font-weight:600;line-height:1.05;padding:10px}
+.round{width:156px;height:156px;flex:none;border-radius:50%;color:var(--white);text-shadow:0 1px 10px #0b103066;font-size:25px;font-weight:600;line-height:1.05;padding:10px}
 .round:focus-visible{border-radius:50%;outline-offset:6px}
 .covered header,.covered footer,.covered #words{visibility:hidden}
 #end{justify-content:center;gap:22px;background:#101842}
 #end h2{font-size:clamp(50px,16vw,120px)}#end p{max-width:32ch;font-size:19px;color:var(--soft);text-wrap:balance}
 
 /* real video lies over the drawing, lined up with it, and fades away to show it */
-#real{position:fixed;inset:0;overflow:hidden;opacity:0;transition:opacity .8s;pointer-events:none;z-index:1}
+#real{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .8s;pointer-events:none;z-index:1}
 #real video{position:absolute;left:0;top:0;max-width:none;object-fit:fill;transform-origin:0 0}
-#real::after{content:"";position:absolute;inset:0;background:linear-gradient(#0b1030a6,transparent 24%,transparent 62%,#0b1030d9)}
+#real::after{content:"";position:absolute;inset:0;background:linear-gradient(#0b103099,transparent 18%,transparent 74%,#0b103080)}.small #real::after{display:none}
 .video #real{opacity:1}#app header,#app footer{z-index:2}
-/* you, in the corner: exactly what is reaching them */
-#mine{position:fixed;z-index:2;top:calc(14px + env(safe-area-inset-top));right:14px;width:clamp(88px,25vw,150px);aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:var(--sky);box-shadow:0 0 0 2px #ffffffb3}
 #mine canvas,#mine .real{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
 #mine .real{overflow:hidden;opacity:0;transition:opacity .6s}#mine.video .real{opacity:1}#mine .real video{position:absolute;left:0;top:0;max-width:none;object-fit:fill;transform-origin:0 0}
 #mine.faint canvas,#mine.faint .real{filter:saturate(.25) brightness(.6)}
-#mineword{position:absolute;inset:auto 0 0;padding:16px 6px 7px;font-size:13px;line-height:1.15;text-align:center;background:linear-gradient(transparent,#0b1030d9 45%)}#mineword:empty{display:none}
 body:not(.incall) #mine{display:none}
-#looks{position:fixed;inset:auto 0 0;z-index:4;max-width:560px;max-height:100%;overflow:auto;margin:auto;background:var(--ink);padding:26px 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:16px}
+#looks{position:fixed!important;inset:auto 0 0;z-index:8;max-width:560px;max-height:100%;overflow:auto;margin:auto;--tint:#0b1030d9;border-radius:34px 34px 0 0;padding:26px 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:16px}
 #looks h2{font:32px/1 Display,system-ui}#looks p{color:var(--soft);font-size:16px}
 #hair{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .head{aspect-ratio:1;border-radius:50%;background:#2338c4;overflow:hidden}.head canvas{width:100%;height:100%}.head[aria-pressed=true]{outline:4px solid var(--white);outline-offset:-1px}.head:focus-visible{border-radius:50%}
 #you{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.tone{width:44px;height:44px;border-radius:50%}.tone[aria-pressed=true]{outline:4px solid var(--white);outline-offset:2px}
 .chip{border-radius:99px;min-height:44px;padding:0 18px;box-shadow:inset 0 0 0 2px #7d95ff}.chip[aria-pressed=true]{background:var(--white);color:var(--ink);box-shadow:none}
+.switch{display:flex;align-items:center;gap:18px;text-align:left}.switch b{font-weight:600;display:block;font-size:19px}.switch small{color:var(--soft);font-size:15px;line-height:1.35;display:block;margin-top:2px}
+.switch i{flex:none;width:58px;height:34px;border-radius:99px;box-shadow:inset 0 0 0 2px #7d95ff;padding:5px;transition:background .25s}.switch i::before{content:"";display:block;width:24px;height:24px;border-radius:50%;background:var(--white);transition:translate .5s var(--spring),background .2s}.switch[aria-checked=true] i{background:#7d95ff}.switch[aria-checked=true] i::before{translate:24px 0;background:var(--ink)}
+.withphoto #ordraw,.withphoto #hair,.withphoto #you{display:none}
 #done{min-height:56px;border-radius:99px;background:var(--white);color:var(--ink);font-size:20px;font-weight:600}
 
 /* the front page */
@@ -131,30 +132,29 @@ body:not(.incall) #mine{display:none}
 #more{background:var(--ink);padding:clamp(56px,8vw,120px) var(--side)}.front #more{display:block}
 #more h2{font:clamp(40px,6.400vw,96px)/.92 Display,system-ui;letter-spacing:-.025em;text-wrap:balance;max-width:14ch}
 #four{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(10px,1.400vw,22px);margin-top:clamp(32px,4vw,60px)}
-#four .view{position:relative;aspect-ratio:3/4;overflow:hidden;background:var(--sky)}
+#four .view{position:relative;aspect-ratio:3/4.3;overflow:hidden;border-radius:30px;background:var(--sky)}
 #four canvas{position:absolute;inset:0;width:100%;height:100%}
-#four .since{position:absolute;inset:auto 14px 16px;font:clamp(24px,2.600vw,42px)/.9 Display,system-ui}
-#four h3{font:600 20px/1.2 Text,system-ui;margin-top:14px}#four p{color:var(--soft);font-size:17px;max-width:26ch}
+#four .since{position:absolute;inset:18px 18px auto;font:clamp(24px,2.600vw,42px)/.9 Display,system-ui}
+#four .plate{position:absolute;left:10px;right:10px;bottom:10px;border-radius:22px;padding:13px 16px 15px;--tint:#0b103073}#four h3{font:600 19px/1.2 Text,system-ui}#four p{font-size:16px;line-height:1.3;margin-top:2px}
 #facts{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(24px,4vw,64px);margin-top:clamp(48px,6vw,90px)}
 #facts p{max-width:36ch;font-size:19px;line-height:1.45}
-@media (max-width:799px){#four{grid-template-columns:1fr 1fr}#facts{grid-template-columns:1fr}#four li{margin-bottom:14px}}
+@media (max-width:799px){#four{grid-template-columns:1fr}#four .view{aspect-ratio:1/1.05}#facts{grid-template-columns:1fr}#four li{margin-bottom:14px}}
 
 /* wide: the words stand either side of the person */
 @media (min-width:800px),(min-aspect-ratio:1/1){
 #big .a,#big .b,.front #big .a,.front #big .b,body.call #big .b,body.incall #big .a{top:41%;bottom:auto;translate:0 -50%;font-size:min(15.200vw,34svh)}
 .lost #big .a,.front.lost #big .a,body.incall.lost #big .a{top:41%;font-size:min(24vw,50svh)}
 .lost #big .b,.front.lost #big .b{left:auto;right:var(--side);font-size:min(8.200vw,20svh);white-space:normal;width:min-content;line-height:.86}
-.lost #big .a.long,body.incall.lost #big .a.long{font-size:min(11vw,30svh)}
+.lost #big .a.long,body.incall.lost #big .a.long{font-size:min(11vw,30svh)}.ring.lost #big .b,.front.ring.lost #big .b,body.incall.lost #big .b{font-size:min(5.200vw,12svh)}.ring.lost #big .a,.front.ring.lost #big .a{font-size:min(19vw,44svh)}
 #over,body.incall #over{top:auto;bottom:calc(59% + min(12vw,25svh));font-size:clamp(18px,1.700vw,26px)}
 header{padding-top:28px}#label{font-size:16px}
 .front header{justify-content:flex-end;padding-top:28px}
 .front #lead{top:28px;bottom:auto;right:auto;max-width:17em;font-size:clamp(20px,1.900vw,30px)}
 .front.lost #lead{visibility:visible}
 #small,.front #small{bottom:40px;right:auto;font-size:clamp(17px,1.500vw,23px);max-width:min(21ch,23vw)}
-body.call #small{bottom:48px;max-width:22ch}
+body.call #small{bottom:44px;max-width:22ch}body.incall header{padding:24px 28px 0}body.incall #name{font-size:32px}body.incall[data-pop=tl] header{padding-right:28px}body.incall[data-pop=bl] #small{bottom:calc(var(--ph) + 48px)}
 #big:not(.two),body.call #big:not(.two){bottom:110px;font-size:min(9vw,110px)}
 footer{left:auto;box-sizing:content-box;width:clamp(336px,28vw,390px);padding-bottom:26px}
-body.call footer{left:0;width:auto}
 /* the caller's name where "Still" goes, and Answer where "Here" goes */
 #ring h2{position:absolute;left:var(--side);top:41%;translate:0 -50%;max-width:34vw;text-align:left;font-size:min(13vw,32svh)}#ring h2.long{font-size:min(7vw,20svh)}
 #ringsmall{position:absolute;left:var(--side);top:calc(41% + min(8vw,19svh));margin:0;font-size:clamp(20px,2vw,30px);text-align:left}
@@ -169,26 +169,20 @@ body.call footer{left:0;width:auto}
 <body>
 <p id="spoken" role="status"></p>
 <div id="app">
-  <div id="real"><video id="video" autoplay playsinline muted></video></div>
+  <div id="stage"><div id="real"><video id="video" autoplay playsinline muted></video></div>
   <main>
     <div id="words"><p id="over"></p><p id="big"></p></div>
     <canvas id="picture" role="img" aria-label="A drawing"></canvas>
     <p id="lead">A call that shows you're there when the network can't carry video.</p>
     <p id="small"></p>
-  </main>
-  <header><h1 id="name">Still Here</h1><span id="label">loading</span></header>
+  </main></div>
+  <header><button id="look" class="small-round" aria-label="How you look when your network is weak" title="How you look when your network is weak" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20a7.500 7.500 0 0 1 15 0"/></svg></button><div id="who"><h1 id="name">Still Here</h1><span id="label">loading</span></div></header>
   <footer>
     <div id="replay">
       <div class="net"><button id="toggle" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="icon" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><label for="network">Drag to weaken the network</label><span id="speed"></span></div>
-      <div id="track"><i></i><i></i><input id="network" type="range" min="0" max="1000" value="1000"></div>
+      <div id="track"><i></i><i></i><b id="knob" aria-hidden="true"></b><input id="network" type="range" min="0" max="1000" value="1000"></div>
       <div id="zones"><button class="z0" data-to="60">Nothing</button><button class="z1" data-to="330">Heartbeat</button><button class="z2" data-to="600">Breathing</button><button class="z3" data-to="1000">Face</button></div>
       <div class="play"><div id="bar"><i></i></div><span id="clock">0:00</span></div>
-    </div>
-    <div id="live">
-      <button id="talk" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg><span id="talktext">Mute</span></button>
-      <button id="camera" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 11l6-3.500v9L15 13z"/><path class="slash" d="M4 4l16 16"/></svg><span id="cameratext">Camera off</span></button>
-      <button id="look" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 10v.1M15 10v.1M8.500 14.500c2 2.300 5 2.300 7 0"/></svg><span>My drawing</span></button>
-      <button id="hang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1.500v-2.500a11 11 0 0 0-6 0v2.500L5 17z"/></svg><span>End call</span></button>
     </div>
   </footer>
   <section id="ring" hidden>
@@ -208,9 +202,17 @@ body.call footer{left:0;width:auto}
     <p>The camera and microphone turn on only when you press the button. Either of you can turn them off. This isn't a medical device.</p>
   </div>
 </section>
-<div id="mine" role="group" aria-label="You" hidden><canvas aria-hidden="true"></canvas><div class="real"><video id="preview" autoplay playsinline muted></video></div><p id="mineword"></p></div>
+<div id="mine" hidden><canvas aria-hidden="true"></canvas><div class="real"><video id="preview" autoplay playsinline muted></video></div></div>
+<button id="pop" aria-label="Your camera. Tap to swap the two views, or use the arrow keys to move it" hidden></button><p id="popword"></p>
+<nav id="live" class="callbar" aria-label="Call">
+  <button id="talk" aria-pressed="false" aria-label="Mute" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
+  <button id="camera" aria-pressed="false" aria-label="Turn camera off" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="6" width="12.500" height="12" rx="3.500"/><path d="M15 11l6-3.500v9L15 13z"/><path class="slash" d="M4 4l16 16"/></svg></button>
+  <button id="hang" class="hang" aria-label="End call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.300 14.300C7.600 9 16.400 9 21.700 14.300c.5.5.5 1.200.1 1.800l-1.500 2c-.4.6-1.100.8-1.800.5l-3-1.200c-.6-.2-1-.8-1-1.400v-1.800a10.500 10.500 0 0 0-5 0V16c0 .6-.4 1.200-1 1.400l-3 1.200c-.7.3-1.400.1-1.800-.5l-1.500-2c-.4-.6-.4-1.300.1-1.800z"/></svg></button>
+</nav>
 <section id="looks" role="dialog" aria-label="Your drawing" hidden>
-  <h2>Your drawing</h2><p>They see this when your network can't carry video. It moves as you do.</p>
+  <h2>You, on a weak network</h2>
+  <button id="usephoto" class="switch" role="switch" aria-checked="true"><span><b>Use a picture of me</b><small id="photoline">One small picture is taken when the call starts and sent to them, so the dots look like you. It isn't kept after the call.</small></span><i></i></button>
+  <p id="ordraw">Or choose a drawing. It moves as you do.</p>
   <div id="hair" role="group" aria-label="Hair"></div><div id="you"></div><button id="done">Done</button>
 </section>
 <script type="module" src="main.js"></script>

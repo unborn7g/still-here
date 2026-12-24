@@ -16,7 +16,9 @@ It works the other way too. When their network is weak, you get their voice and 
 
 The dots are laid out from the heart, like seeds in a sunflower. The weaker the network, the fewer and bigger they get, until only the one at the heart is left. That dot is orange, and orange means one thing on every screen: a heartbeat that's being read. The light follows the network too, from bright blue down to night.
 
-It never fakes you. Every movement in the drawing is a reading that arrived. When readings stop, the drawing stops. You choose the hair, skin tone, glasses and beard yourself; the camera doesn't guess them.
+The dots look like you because one small picture (at most 15 KB) is taken at the start of the call, cut out of its background on your own device, and sent once. After that, only numbers travel. You can turn the picture off and choose a drawing instead.
+
+It never fakes you. Every movement is a reading that arrived. When readings stop, the picture stops.
 
 ## For the judges
 
@@ -85,6 +87,7 @@ The front page plays one kept minute, with a slider that weakens the network. Th
 - The camera and microphone turn on only when you press the button. Closing the window or ending the call turns them off.
 - Presage's SDK processes the camera, and contacts Presage's servers during the call. Its optional telemetry is turned off here.
 - The other person's phone asks before using its camera and microphone. The call still works if they say no. Presage never gets their picture: their face points are worked out on their own phone.
+- One small picture of each of you is sent at the start of a call, with the background removed, so the dots look like the person. Both screens say so before the call, and either of you can turn it off. It goes through the relay, which doesn't store it. Neither side keeps it after the call, and it's never part of a kept minute.
 - While the network can carry it, you see each other's camera picture. The video goes straight between the two devices, encrypted. If they can't connect directly, it goes through the relay instead, encrypted on the way there and back but readable by the relay. Nothing stores it. Either of you can turn it off.
 - To find each other, both devices ask Cloudflare's STUN server for their internet address, and each learns the other's.
 - The other person also gets face points, breathing, heartbeat times and your voice. The laptop shows which of these are being sent. You can hide the heartbeat and mute the voice.
