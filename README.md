@@ -2,25 +2,25 @@
 
 A call that shows you're there when the network can't carry video.
 
-You call from a laptop. The other person taps a link on their phone and you see each other on video. When the network gets too weak for video, the call doesn't freeze or drop. Each of you turns into a living drawing that moves as you do, and when the network recovers, the video comes back.
+You call from a laptop. The other person taps a link on their phone and you see each other on video. When the network gets too weak for video, the call doesn't freeze or drop. Each of you turns into a picture made of dots that moves as you do, and when the network recovers, the video comes back.
 
 | Their network | What reaches them |
 |---|---|
 | Good | You, on video |
-| Weak | Your voice, and a drawing that talks, smiles, nods and blinks |
-| Weaker | Your breathing |
-| Almost nothing | Your heartbeat, and the words "still here" |
-| Nothing, or you left the camera | The drawing stops, and the phone says how long ago it last heard from you |
+| Weak | Your voice, and thousands of dots that talk, smile, nod and blink |
+| Weaker | Your breathing, in a few hundred bigger dots |
+| Almost nothing | One dot, your heartbeat, between the words "Still" and "Here" |
+| Nothing, or you left the camera | The dots stop and lose their colour, and the phone says how long ago it last heard from you |
 
-It works the other way too. When their network is weak, you get their voice and a drawing that moves with their face, then the words "still here", then how long ago you last heard from them. Their phone finds the face points itself. You don't get their breathing or heartbeat, because those need Presage, which runs on the laptop.
+It works the other way too. When their network is weak, you get their voice and a drawing that moves with their face, then a pale dot and the words "Still Here", then how long ago you last heard from them. Their phone finds the face points itself. You don't get their breathing or heartbeat, because those need Presage, which runs on the laptop.
 
-The light follows the network. It's bright day while your face gets through, sunset when only your breathing does, and night when all that's left is your heartbeat.
+The dots are laid out from the heart, like seeds in a sunflower. The weaker the network, the fewer and bigger they get, until only the one at the heart is left. That dot is orange, and orange means one thing on every screen: a heartbeat that's being read. The light follows the network too, from bright blue down to night.
 
 It never fakes you. Every movement in the drawing is a reading that arrived. When readings stop, the drawing stops. You choose the hair, skin tone, glasses and beard yourself; the camera doesn't guess them.
 
 ## For the judges
 
-Open the hosted page and the demo is there, with no sign-up, no key and no camera. Drag the slider to weaken the network. The demo's movement is made up for now, and the page says so.
+Open the hosted page and the demo is there, with no sign-up, no key and no camera. It weakens the network by itself once, then it's yours: drag the slider, or press a level. Below it, the same moment plays on four networks at once. The demo's movement is made up for now, and the page says so.
 
 | Criterion | Where to look |
 |---|---|
@@ -69,7 +69,7 @@ Without a hosted relay, the link works only on the same Wi-Fi, and the other per
 5. `src/video.js` sends real video straight between the two while it fits. If they can't connect directly, `src/film.js` sends a smaller video through the relay. Video shows only while pictures really arrive, and the drawing runs underneath the whole time, so the switch takes about a second.
 6. On the phone, `src/tracker.js` finds the face points with MediaPipe. They travel back through the same steps.
 
-The front page plays one kept minute, with a slider that weakens the network. It plays a made-up minute, and says so, until you give it a real one: `npm run demo -- <the kept minute's link>`, then `npm run build`. `npm run demo -- made-up` goes back.
+The front page plays one kept minute, with a slider that weakens the network. The front page moves that slider by itself once; it only ever moves the network, never the person. It plays a made-up minute, and says so, until you give it a real one: `npm run demo -- <the kept minute's link>`, then `npm run build`. `npm run demo -- made-up` goes back.
 
 | Folder | What it does |
 |---|---|

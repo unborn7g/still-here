@@ -20,7 +20,7 @@ export function call(room) {
   let phone = new Receiver(), opening = new Opening(), figure = new Figure(), speaker = null, warming = null, warmed = false, owed = null, owedAt = 0, ackAt = 0, look = memory.get();
   const sound = import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null), mine = new View($('mine'), $('preview'));
   document.body.classList.add('call'); mine.look(look);
-  $('label').textContent = 'connecting';
+  $('label').textContent = 'Connecting';
 
   const say = (o) => { if (ws?.readyState === 1) ws.send(typeof o === 'string' || o instanceof Uint8Array ? o : JSON.stringify(o)); };
   const video = new VideoIn($('video'), (m) => say({ ...m, type: 'rtc' }), say);
@@ -30,7 +30,7 @@ export function call(room) {
     const eyes = globalThis.isSecureContext && navigator.mediaDevices?.getUserMedia;
     if (hello && here && eyes && !hello.madeUp && !warming) warm((warming = new AbortController()).signal).then((ok) => { warmed = ok; });
     if (hello && here) cover({ big: hello.name, small: 'is calling', button: 'Answer', note: hello.madeUp ? 'Practice call with made-up movement. Nobody is really calling.' : eyes ? 'Your phone will ask to use the camera and microphone. If the network gets weak, drawings that move as you both do take over.' : 'You\'ll see them on video. If your network gets weak, a drawing that moves as they do takes over.' });
-    else cover({ big: 'not calling yet', note: 'Keep this page open. It will change when they call.' });
+    else cover({ big: 'Not calling yet', note: 'Keep this page open. It will change when they call.' });
   };
 
   function connect() {
@@ -54,7 +54,7 @@ export function call(room) {
     };
     ws.onclose = ({ code }) => {
       if (mineWs !== ws || over) return; me?.leave();
-      if (code === 4001) { over = true; hang(); return ending('open somewhere else', 'This call was opened in another place, so it stopped here.', 'Bring it back here'); }
+      if (code === 4001) { over = true; hang(); return ending('Open somewhere else', 'This call was opened in another place, so it stopped here.', 'Bring it back here'); }
       setTimeout(connect, Math.min(8000, 500 * 1.7 ** tries++));
     };
   }
@@ -70,15 +70,15 @@ export function call(room) {
       if (m.session !== hello?.session) { phone = new Receiver(); opening = new Opening(); figure = new Figure(m.look); }
       else if (JSON.stringify(m.look) !== JSON.stringify(hello.look)) figure.look = { ...figure.look, ...m.look };
       hello = m; here = true; set('name', m.name);
-      $('label').textContent = m.madeUp ? 'made-up movement' : 'live'; document.title = `${m.name} is calling`;
+      $('label').textContent = m.madeUp ? 'Made-up movement' : 'Live'; document.title = `${m.name} is calling`;
       if (!answered) $('end').hidden = true;             // they're calling again
       waiting();
     } else if (m.type === 'rtc') { if (answered) (m.way === 'up' ? me.hear(m) : video.hear(m))?.catch((err) => console.warn('video', err)); }
     else if (m.type === 'caller') { const was = here; here = m.here; if (answered) { if (here && !was) answer(); else if (!here) me.leave(); } waiting(); }
-    else if (m.type === 'bye') { if (answered) { hang(); ending('call ended', `${hello?.name ?? 'They'} ended the call.`, ''); } answered = false; hello = null; here = false; waiting(); }
+    else if (m.type === 'bye') { if (answered) { hang(); ending('Call ended', `${hello?.name ?? 'They'} ended the call.`, ''); } answered = false; hello = null; here = false; waiting(); }
   }
 
-  const hang = () => { answered = false; video.close(); document.body.classList.remove('video', 'incall'); $('looks').hidden = true; me?.end(); me = null; speaker?.hush(); navigator.vibrate?.(0); };
+  const hang = () => { answered = false; video.close(); document.body.classList.remove('video', 'incall', 'lost'); $('looks').hidden = true; me?.end(); me = null; speaker?.hush(); navigator.vibrate?.(0); };
   // What you've switched on, told to the other side whenever it changes.
   function changed() {
     if (!me) return; me.look = look; const now = JSON.stringify(me.about()); if (answered && now !== told) { told = now; say(me.about()); }
@@ -95,7 +95,7 @@ export function call(room) {
     navigator.wakeLock?.request('screen').catch(() => {});
     const s = await sound; if (s && !speaker.decoder) speaker.load(s.OpusDecoder);
   };
-  $('hang').onclick = () => { say({ type: 'hung' }); hang(); ending('call ended', 'You ended the call.', 'Rejoin'); };
+  $('hang').onclick = () => { say({ type: 'hung' }); hang(); ending('Call ended', 'You ended the call.', 'Rejoin'); };
   $('again').onclick = () => { $('end').hidden = true; if (over) { over = false; connect(); } answered = false; waiting(); };
   $('talk').onclick = () => me?.flipMic(); $('camera').onclick = () => me?.flipCamera();
   const paintLooks = chooser($('hair'), $('you'), (part) => { look = { ...look, ...part }; memory.put(look); mine.look(look); paintLooks(look); changed(); });

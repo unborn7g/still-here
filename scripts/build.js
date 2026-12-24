@@ -1,7 +1,7 @@
 // Builds everything into dist/:
 //   site/                              what phones load
 //   still-here.cjs                     the laptop app, in one file
-//   demo.html                          the made-up minute as a single page
+//   demo.html                          the front page and its minute as a single page
 // To make a single page from a kept minute: node scripts/build.js minute.still page.html
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +37,7 @@ else {
   };
   fs.mkdirSync(at('dist/site/face')); for (const [name, body] of Object.entries(hostedOnly)) { fs.writeFileSync(at(`dist/site/${name}`), body); console.log(`dist/site/${name}: ${kb(Buffer.from(body))}`); }
   for (const [name, body] of Object.entries(made)) { fs.writeFileSync(at(`dist/site/${name}`), body); console.log(`dist/site/${name}: ${kb(Buffer.from(body))}`); }
-  fs.writeFileSync(at('dist/demo.html'), page('phone/index.html', phone, holding(demo)));
+  fs.writeFileSync(at('dist/demo.html'), page('phone/index.html', phone, `<script>globalThis.STILL_HERE_FRONT=true</script>\n${holding(demo)}`));
   const type = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', still: 'application/octet-stream' };
   const put = (o) => `{${Object.entries(o).map(([n, b]) => `${JSON.stringify(n)}:{type:${JSON.stringify(type[n.split('.').pop()])},body:Buffer.from(${JSON.stringify(Buffer.from(b).toString('base64'))},'base64')}`).join(',')}}`;
   const pages = `export default {phone:${put({ 'index.html': made['index.html'], 'sound.js': made['sound.js'], 'demo.still': demo })},caller:${put({ 'index.html': page('app/window.html'), 'window.js': await web('app/window.js') })}}`;

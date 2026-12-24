@@ -1,66 +1,75 @@
 // Draws what the receiver says is true, and puts it into words.
 import { Figure } from '../src/figure.js';
 import { lineUp } from '../src/video.js';
+import { HERE, ago, say } from '../src/words.js';
 export const $ = (id) => document.getElementById(id);
 export const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+export const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
-const c = $('picture').getContext('2d');
-let W = 0, H = 0, latest = null, told = '';
+const c = $('picture').getContext('2d'), body = document.body.classList;
+let W = 0, H = 0, latest = null, told = '', sharp = innerWidth < 800 ? 2 : 3;
 export function size() {
-  const box = $('picture').getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1);
+  const box = $('picture').getBoundingClientRect(), d = Math.min(sharp, devicePixelRatio || 1);
   W = box.width; H = box.height;
   $('picture').width = Math.round(W * d); $('picture').height = Math.round(H * d);
-  c.setTransform(d, 0, 0, d, 0, 0);
+  c.setTransform(d, 0, 0, d, 0, 0); if (latest) latest.drawn = '';
 }
-new ResizeObserver(() => { size(); if (latest) latest.draw(c, W, H); }).observe($('picture'));
+new ResizeObserver(() => { size(); if (latest) { place(latest); latest.draw(c, W, H); } }).observe($('picture'));
+
+// Where the person goes, so the two big words fit around them. hy: where the heartbeat goes when it's all that's left.
+function place(figure) {
+  const front = body.contains('front'), wide = W >= 800 || W > H;
+  figure.calm = calm; figure.floor = wide ? [.86, 1.01] : front ? [1 - 330 / H, 1 - 236 / H] : [.66, .77];
+  figure.seat = (w, h) => (wide ? { S: Math.min(h * .43, w * .3), ox: w * .5, oy: h * .41 } : front ? { S: Math.min((h - 250) * .41, w * .64), ox: w * .47, oy: (h - 250) * .455, hy: (h - 250) * .56 } : figure.poster ? { S: Math.min(h * .32, w * .64), ox: w * .5, oy: h * .45 } : { S: Math.min(h * .33, w * .66), ox: w * .48, oy: h * .37, hy: h * .43 });
+}
 
 // The whole page takes its light from the drawing.
-let lit = '';
-function paint(figure) {
-  latest = figure; figure.draw(c, W, H);
-  const { sky, shirt, text } = figure.scene();
-  if (lit === sky + shirt) return;
-  lit = sky + shirt; const s = document.documentElement.style;
-  s.setProperty('--sky', sky); s.setProperty('--shirt', shirt); s.setProperty('--text', text);
+let lit = '', cost = 0, doneAt = 0, drawn = 0;
+function paint(figure, now = false) {
+  const from = performance.now();
+  if (now || figure !== latest || from - doneAt > cost * .8) {            // a slow phone draws less often, so it still answers taps
+    if (figure !== latest) figure.drawn = '';
+    latest = figure; place(figure); figure.draw(c, W, H);
+    doneAt = performance.now(); const took = doneAt - from; if (took > 1) { cost += (Math.min(90, took) - cost) * .15; drawn++; }
+    // Still too slow after a while: fewer pixels, the same dots.
+    if (drawn > 12 && cost > 18 && Math.min(sharp, devicePixelRatio || 1) > 1) { sharp = Math.max(1, Math.min(sharp, devicePixelRatio) - .5); drawn = 0; size(); figure.draw(c, W, H); }
+  }
+  const { sky } = figure.scene();
+  if (lit === sky) return;
+  lit = sky; document.documentElement.style.setProperty('--sky', sky);
   document.querySelector('meta[name=theme-color]').content = sky;
 }
 // Someone who hasn't been answered yet is only a shape.
-export function pose(look, awake) { const f = new Figure(look); f.pose(awake); size(); paint(f); }
-
-export const ago = (ms) => {
-  const s = Math.max(1, Math.round(ms / 1000));
-  if (s < 60) return `${s} second${s === 1 ? '' : 's'} ago`;
-  const m = Math.floor(s / 60);
-  return m < 60 ? `${m} minute${m === 1 ? '' : 's'} ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
-};
+export function pose(look, awake) { const f = new Figure(look); f.pose(awake); size(); paint(f, true); }
 
 export function show(seen, figure, who, ms, hasVoice, video = false) {
   figure.video = video; figure.update(seen, ms); paint(figure);
-  const cam = $('video');
-  if (cam.videoWidth) { const m = $('picture').parentElement; lineUp(cam, cam.videoWidth / cam.videoHeight, figure, { x: m.offsetLeft, y: m.offsetTop, w: W, h: H }, { w: innerWidth, h: innerHeight }); }
-  document.body.classList.toggle('video', video);
-  let big = '', small = '', over = '';
+  const cam = $('video'), front = body.contains('front');
+  if (cam.videoWidth) lineUp(cam, cam.videoWidth / cam.videoHeight, figure, { x: 0, y: 0, w: W, h: H }, { w: innerWidth, h: innerHeight });
+  body.toggle('video', video);
+  const lost = seen.level === 'away' || seen.level === 'silent' || seen.level === 'waiting';
+  let big = front && !lost ? HERE : '', small = '', over = '';
   if (video) { /* the real picture speaks for itself */ }
   else if (seen.level === 'away') { const v = seen.layers.voice; over = `${v ? 'Last saw' : 'Last heard from'} ${who}`; big = ago(v ? seen.seenAgo : seen.heardAgo); small = v ? 'You can still hear them.' : 'Their camera can’t see them.'; }
   else if (seen.level === 'silent') { over = `Last heard from ${who}`; big = ago(seen.heardAgo); small = 'Nothing is getting through.'; }
-  else if (seen.level === 'waiting') { big = seen.opening ? 'one moment' : 'waiting'; small = seen.opening ? `${who} is coming through.` : `Nothing has arrived from ${who} yet.`; }
-  else if (seen.held) { small = seen.level === 'pulse' ? `${who}'s next heartbeat is late.` : 'The network just dropped.'; }
-  else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? `That's ${who}'s heartbeat.` : 'Their heartbeat isn\'t readable right now.'; }
+  else if (seen.level === 'waiting') { big = seen.opening ? 'One moment' : 'Waiting'; small = seen.opening ? `${who} is coming through.` : `Nothing has arrived from ${who} yet.`; }
+  else if (seen.held) { small = seen.level === 'pulse' ? `${who}'s next heartbeat is late.` : 'The network just dropped.'; if (seen.level === 'pulse') big = HERE; }
+  else if (seen.level === 'pulse') { big = HERE; small = seen.heartKnown ? `That's ${who}'s heartbeat.${front ? ' Nothing else fits.' : ''}` : 'Their heartbeat isn\'t readable right now.'; }
   else if (seen.level === 'breath') small = seen.breath === null ? 'The network is too weak for a face.' : `${hasVoice && !seen.layers.voice ? 'Too weak for a face or a voice.' : 'Too weak for a face.'} That's ${who} breathing.`;
-  const lost = seen.level === 'away' || seen.level === 'silent' || seen.level === 'waiting';
-  if (big || small) { set('over', over); set('big', big); set('small', small); }
+  else if (front) small = `Too weak for video. These dots move because ${who} moves.`;
+  set('over', over); say($('big'), big); set('small', small);
   // Said aloud once per change, for people using a screen reader. Not every second.
   const now = `${video}${seen.level}${!!seen.held}${seen.level === 'breath' && seen.breath === null}`;
-  if (now !== told) { told = now; set('spoken', video ? `You can see ${who} on video.` : seen.level === 'face' && !seen.held ? `The drawing is moving as ${who} moves.` : [over, big, small].filter(Boolean).join(' ')); }
-  $('words').className = big || small ? (lost ? 'on lost' : seen.level === 'breath' || seen.held ? 'on low' : 'on') : '';
-  set('name', who);
+  if (now !== told) { told = now; set('spoken', video ? `You can see ${who} on video.` : seen.level === 'face' && !seen.held ? `The drawing is moving as ${who} moves.` : [over, big, small].filter(Boolean).join('. ')); }
+  body.toggle('lost', lost && !video);
+  if (!front) set('name', who);
   $('zones').dataset.now = seen.held ? '' : seen.level;
-  $('picture').setAttribute('aria-label', lost || seen.held ? `${who}, not moving` : { face: `A drawing of ${who}, moving as they move`, breath: `${who}'s shoulders, breathing`, pulse: `${who}'s heartbeat` }[seen.level]);
+  $('picture').setAttribute('aria-label', lost || seen.held ? `${who}, not moving` : { face: `A drawing of ${who} made of dots, moving as they move`, breath: `${who}'s shoulders, breathing`, pulse: `${who}'s heartbeat` }[seen.level]);
 }
 
 export function cover({ big, small = '', button = '', note = '' }) {
-  set('caller', big); set('ringsmall', small); set('answer', button); set('ringlabel', note);
-  $('answer').hidden = !button; $('ring').hidden = false; document.body.classList.add('covered');
+  set('caller', big); $('caller').classList.toggle('long', big.length > 6); set('ringsmall', small); set('answer', button); set('ringlabel', note);
+  $('answer').hidden = !button; $('ring').hidden = false; body.add('covered');
 }
-export const uncover = () => { $('ring').hidden = true; document.body.classList.remove('covered'); };
-export function ending(big, small, button) { set('endbig', big); set('endsmall', small); $('again').textContent = button; $('again').hidden = !button; $('end').hidden = false; if (button) $('again').focus(); }
+export const uncover = () => { $('ring').hidden = true; body.remove('covered'); };
+export function ending(big, small, button) { set('endbig', big); set('endsmall', small); $('again').textContent = button; $('again').hidden = !button; $('end').hidden = false; if (button) $('again').focus({ preventScroll: true }); }

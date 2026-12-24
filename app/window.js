@@ -7,7 +7,8 @@ import { SAMPLE, chooser } from '../src/looks.js';
 import { Opening, Receiver } from '../src/receiver.js';
 import { WITH_VOICE } from '../src/sender.js';
 import { LEAST, MOST, VideoIn, VideoOut, lineUp } from '../src/video.js';
-import { View, ago } from '../src/view.js';
+import { View } from '../src/view.js';
+import { HERE, ago, say as write } from '../src/words.js';
 import { Microphone, Speaker } from '../src/voice.js';
 import { HEAD, PICTURE } from './wire.js';
 
@@ -61,14 +62,14 @@ function other(ms, now) {
   let say = null, line = real ? '' : 'Their network can\'t carry video';
   const away = (over, t, small) => ({ over, big: ago(t), small });
   if (!p.answered || quiet) { say = away(`Last heard from ${s.them || 'them'}`, s.quiet, 'Nothing is getting through.'); line = 'Trying to reach them'; }
-  else if (me.camera === 'asking') { say = { big: 'they answered', small: 'Waiting for them to allow the camera.' }; line = ''; }
-  else if (me.camera !== 'on') { say = { big: name === 'They' ? 'on the call' : name, small: me.mic === 'on' ? 'Their camera is off. You can hear them.' : me.camera === 'none' && me.mic === 'none' ? 'They can see and hear you. This link can\'t use their camera.' : 'Their camera is off.' }; line = ''; }
+  else if (me.camera === 'asking') { say = { big: 'They answered', small: 'Waiting for them to allow the camera.' }; line = ''; }
+  else if (me.camera !== 'on') { say = { big: name === 'They' ? 'On the call' : name, small: me.mic === 'on' ? 'Their camera is off. You can hear them.' : me.camera === 'none' && me.mic === 'none' ? 'They can see and hear you. This link can\'t use their camera.' : 'Their camera is off.' }; line = ''; }
   else if (seen.level === 'away' && me.tracker === 'ready') { const v = seen.layers.voice; say = away(`Last saw ${s.them || 'them'}`, seen.seenAgo ?? 0, v ? 'You can still hear them.' : 'Their camera can\'t see them.'); line = ''; }
   else if (seen.level === 'silent' && me.tracker === 'ready') { say = away(`Last heard from ${s.them || 'them'}`, seen.heardAgo, 'Nothing is getting through.'); line = 'Trying to reach them'; }
   else if (seen.held) line = 'Their network just dropped';
   else if (seen.level === 'face') line = 'Their network is weak, so this is a drawing that moves as they do';
-  else if (seen.level === 'pulse' && theirs.seenT !== undefined) { say = { big: 'still here', small: `${name === 'They' ? 'They\'re' : `${name} is`} there. The network is too weak for a picture.` }; line = ''; }
-  else { say = { big: Date.now() - (p.since ?? 0) < 6000 ? 'one moment' : 'connected', small: seen.layers.voice ? 'You can hear them. Their picture isn\'t through yet.' : 'Their picture isn\'t through yet.' }; line = ''; }
+  else if (seen.level === 'pulse' && theirs.seenT !== undefined) { say = { big: HERE, small: `${name === 'They' ? 'They\'re' : `${name} is`} there. The network is too weak for a picture.` }; line = ''; }
+  else { say = { big: Date.now() - (p.since ?? 0) < 6000 ? 'One moment' : 'Connected', small: seen.layers.voice ? 'You can hear them. Their picture isn\'t through yet.' : 'Their picture isn\'t through yet.' }; line = ''; }
   if (real) say = null;
   const change = real ? 'video' : `${seen.level}${line}${say?.over ?? say?.big ?? ''}`;           // for screen readers: said once per change, not every second
   if (change !== spoken) { spoken = change; set('spoken', real ? `You can see ${s.them || 'them'} on video.` : [say?.over, say?.big, say?.small, line].filter(Boolean).join('. ')); }
@@ -139,9 +140,9 @@ function paint(old) {
   set('start', s.practice ? 'Start practice' : 'Turn on the camera');
   paintLooks(s.look); figure.look = { ...figure.look, ...s.look };
   set('hint1', s.hint); if (s.stage === 'setup' && mic && old?.stage !== 'setup') { mic.stop(); mic = null; }
-  if (s.link && $('link').textContent !== s.link) { set('link', s.link); const q = qrcode(0, 'M'); q.addData(s.link); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('qr').querySelector('path').setAttribute('fill', '#1b1440'); $('qr').querySelector('rect')?.setAttribute('fill', '#fff1d6'); }
+  if (s.link && $('link').textContent !== s.link) { set('link', s.link); const q = qrcode(0, 'M'); q.addData(s.link); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('qr').querySelector('path').setAttribute('fill', '#0b1030'); $('qr').querySelector('rect')?.setAttribute('fill', '#ffffff'); }
   const p = s.phone; $('share').hidden = p.answered; $('themfield').hidden = $('stop').hidden = !!p.incall; $('network').hidden = !p.answered;
-  set('who', p.answered ? 'what they get' : p.incall ? 'they dropped off' : p.here ? 'ringing' : 'send the link');
+  set('who', p.answered ? 'What they get' : p.incall ? 'They dropped off' : p.here ? 'Ringing' : 'Send the link');
   set('hint', s.relayProblem || s.hint || (p.answered ? '' : p.incall ? 'They can come back with the same link.' : p.here ? 'They opened the link. Waiting for them to answer.' : ''));
   set('nearby', s.hosted ? 'Opens on any phone.' : 'For now this link opens only on phones using the same Wi-Fi as this laptop.');
   $('mute').hidden = !!micTrouble; set('voicetext', micTrouble || (s.muted ? 'Muted' : 'Voice')); $('s-video').hidden = s.practice; set('videotext', s.video ? (p.answered && !p.video ? 'Video, when their network can take it' : 'Video') : 'Video is off'); set('videobutton', s.video ? 'Turn off' : 'Turn on');
@@ -166,7 +167,7 @@ let lit = '';
 function frame(t) {
   const ms = Math.min(100, t - (before ?? t)); before = t;
   const canvas = $('canvas'), d = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
+  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); figure.drawn = ''; }
   const c = canvas.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0);
   if (s) {
     let big = '', small = '', over = '', on = { }, real = false;
@@ -183,22 +184,24 @@ function frame(t) {
       if (seen.level === 'away') { over = 'Last heard from you'; big = ago(seen.heardAgo); small = 'The camera can\'t see you.'; }
       else if (seen.level === 'silent') { over = 'Last heard from you'; big = ago(seen.heardAgo); small = 'Nothing is being read.'; }
       else if (seen.level === 'waiting') small = seen.opening ? 'One moment.' : 'Looking for you. Sit where the camera can see your face and chest.';
-      else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? 'That\'s your heartbeat.' : 'Your heartbeat isn\'t readable right now.'; }
+      else if (seen.level === 'pulse') { big = HERE; small = seen.heartKnown ? 'That\'s your heartbeat.' : 'Your heartbeat isn\'t readable right now.'; }
       else if (seen.level === 'breath') small = seen.breath === null ? 'Too weak for your face.' : 'Too weak for your face. That\'s your breathing.';
       on = { video: on.video, face: !lost && seen.layers.face, voice: seen.layers.voice, breath: !lost && seen.breath !== null, pulse: seen.heartKnown };
       set('breathtext', !lost && seen.breath === null && seen.layers.breath ? 'Breathing: sit still' : 'Breathing');
     }
-    figure.draw(c, w, h);
+    if (shownFigure !== figure) { shownFigure = figure; figure.drawn = ''; }
+    figure.floor = h > 500 ? [.8, .98] : [.9, 1.2]; figure.calm = calm; figure.draw(c, w, h);
     if (cam.canvas.width > 300) lineUp(cam.canvas, cam.canvas.width / cam.canvas.height, figure, { x: 0, y: 0, w, h }, { w, h });
     $('picture').classList.toggle('video', real); if (real) big = small = '';
-    const { sky, shirt, text } = figure.scene();
-    if (lit !== sky + shirt) { lit = sky + shirt; const p = $('picture').style; p.setProperty('--sky', sky); p.setProperty('--shirt', shirt); p.setProperty('--text', text); }
-    $('words').hidden = !(big || small); set('over', over); set('big', big); set('small', small);
+    const { sky } = figure.scene(); if (lit !== sky) { lit = sky; $('picture').style.setProperty('--sky', sky); }
+    $('words').hidden = !(big || small); $('words').classList.toggle('lost', !!over); set('over', over); write($('big'), big); set('small', small);
     for (const k of ['video', 'face', 'voice', 'breath', 'pulse']) $(`s-${k}`).classList.toggle('on', !!on[k]);
   }
   if (s?.stage === 'on' && s.phone.incall) other(ms, Date.now());
   requestAnimationFrame(frame);
 }
+let shownFigure = null; const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+them.seat = (w, h) => ({ S: Math.min(h * .43, w * .3), ox: w * .5, oy: h * .41 }); them.floor = [.8, .96];
 const SAMPLE_X = new Figure().middle(SAMPLE);
 connect(); requestAnimationFrame(frame);
 if (location.search.includes('test')) globalThis.stillHere = { get late() { return Math.round(theirs.voiceDelay); }, get video() { return video && { sending: video.sending, kbps: Math.round(video.kbps), room: video.room, fps: video.rate, limit: video.limit, high: video.high, state: video.pc?.connectionState, rest: Math.max(0, video.restUntil - Date.now()) }; }, get state() { return s; }, get seen() { return seenBy.look(Date.now()); }, get them() { return { level: theirs.look(Date.now()).level, voice: theirs.look(Date.now()).layers.voice, video: eyes.showing, frames: eyes.times.length, big: $('them').querySelector('.words.on .big')?.textContent ?? '', line: $('themline').textContent }; }, get heard() { return speaker?.heard ?? 0; } };

@@ -6,17 +6,35 @@ import { Receiver } from '../src/receiver.js';
 import { unpack } from '../src/recording.js';
 import { Sender } from '../src/sender.js';
 import { Speaker } from '../src/voice.js';
-import { $, cover, ending, pose, set, show, uncover } from './screen.js';
+import { ago } from '../src/words.js';
+import { $, calm, cover, ending, pose, set, show, uncover } from './screen.js';
 
 const TOP = 30;                     // kbit/s with the slider all the way up
 const PAUSE = 'M6 4h4v16H6zM14 4h4v16h-4z', PLAY = 'M7 4l13 8-13 8z';
-let recording, figure, sender, link, phone, speaker = null;
-let clock = 0, index = 0, playing = false, waiting = false, home = false, kbps = TOP, before = null;
+const WHAT = 'A call that shows you\'re there when the network can\'t carry video.';
+let recording, main, others = [], speaker = null, clock = 0, begin = 0;
+let playing = false, waiting = false, home = false, touring = false, kbps = TOP, before = null;
+
+// One network carrying the minute to one screen.
+class Feed {
+  index = 0; phone = new Receiver();
+  constructor(at) {
+    this.link = new Link((bytes, now) => this.phone.accept(bytes, now));
+    this.sender = new Sender(this.link.send, this.link.drop, this.link.backlog); this.sender.useVoice(recording.voice);
+    this.figure = new Figure(recording.look); this.figure.calm = calm;
+    if (at) { this.sender.take({ kind: 'status', t: at, present: true }); while (recording.events[this.index].t < at) this.index++; }
+  }
+  step(now, speed) {
+    this.sender.setNetwork(speed); this.link.setNetwork(speed); const { events } = recording;
+    while (this.index < events.length && events[this.index].t <= now) this.sender.take(events[this.index++]);
+    this.link.tick(now);
+  }
+}
 
 // Slider position to kbit/s. Each quarter or so is one level, so none of them is hard to find.
 function speedAt(x) {
-  const n = sender.needs;
-  const stops = [[0, 0], [.1, 0], [.11, n.pulse], [.36, n.breath * .98], [.37, n.breath], [.66, n.face * .98], [.67, n.face], [1, TOP]];
+  const n = main.sender.needs;
+  const stops = [[0, 0], [.2, 0], [.21, n.pulse], [.46, n.breath * .98], [.47, n.breath], [.73, n.face * .98], [.74, n.face], [1, TOP]];
   for (let i = 1; i < stops.length; i++) if (x <= stops[i][0]) {
     const [a, u] = stops[i - 1], [b, v] = stops[i], k = (x - a) / (b - a);
     return u > 0 ? u * (v / u) ** k : k < 1 ? 0 : v;
@@ -24,49 +42,55 @@ function speedAt(x) {
   return TOP;
 }
 
+// Left alone, the front page weakens the network by itself once, so nobody has to find the slider to see what this is.
+// Only the network is moved. What the person does still comes from the recording.
+const TOUR = [[0, 1000], [6000, 1000], [6800, 600], [11400, 600], [12100, 330], [16300, 330], [17100, 1000], [19700, 1000], [20100, 60], [28400, 60], [29000, 1000]];
+function tour() {
+  const t = clock - begin; let x = 1000;
+  for (let i = 1; i < TOUR.length; i++) if (t <= TOUR[i][0]) { const [a, u] = TOUR[i - 1], [b, v] = TOUR[i]; x = u + (v - u) * (t - a) / (b - a); break; }
+  if (t > TOUR.at(-1)[0]) touring = false;
+  if (Math.round(x) !== Number($('network').value)) { $('network').value = x; weaken(); }
+}
+
 function connect() {
-  phone = new Receiver();
-  link = new Link((bytes, now) => phone.accept(bytes, now));
-  sender = new Sender(link.send, link.drop, link.backlog); sender.useVoice(recording.voice);
-  figure = new Figure(recording.look);
-  speaker?.hush(); clock = index = 0;
+  // The made-up minute is quiet at first, so the front page comes in on a laugh. The first moments go by unseen, while the readings arrive.
+  begin = home && recording.madeUp ? 8300 : recording.voice ? 0 : 900;
+  const at = Math.max(0, begin - 3600); clock = at; speaker?.hush();
+  main = new Feed(at); for (const o of others) o.feed = new Feed(at);
+  if (!recording.voice) while (clock < begin) step(1000 / 60);
 }
 
 function step(ms) {
-  clock += ms;
-  sender.setNetwork(kbps); link.setNetwork(kbps);
-  const events = recording.events;
-  while (index < events.length && events[index].t <= clock) sender.take(events[index++]);
-  link.tick(clock);
+  clock += ms; main.step(clock, kbps); main.figure.update(main.phone.look(clock), ms);
+  for (const o of others) { o.feed.step(clock, o.speed(clock - begin)); o.feed.figure.update(o.feed.phone.look(clock), ms); }
+}
+
+function picture(ms) {
+  const seen = main.phone.look(clock);
+  if (clock < 2600 && recording.voice && seen.level === 'waiting') main.figure.fade.body = 1;        // the still shape stays up until they come through
+  else show(seen, main.figure, recording.name, ms, recording.voice);
+  for (const o of others) if (o.visible) o.draw();
 }
 
 function frame(now) {
   const ms = Math.min(100, now - (before ?? now)); before = now;
   if (playing) {
+    if (touring) tour();
     step(ms);
-    for (const h of phone.takeVoice(clock)) speaker?.play(h);
-    const seen = phone.look(clock);
-    if (clock < 2600 && recording.voice && seen.level === 'waiting') figure.fade.body = 1;        // the still shape stays up until they come through
-    else show(seen, figure, recording.name, ms, recording.voice);
+    for (const h of main.phone.takeVoice(clock)) speaker?.play(h);
+    picture(0);
     const at = Math.min(clock, recording.length);
     $('bar').firstElementChild.style.width = `${(at / recording.length) * 100}%`;
     set('clock', `${Math.floor(at / 60000)}:${String(Math.floor(at / 1000) % 60).padStart(2, '0')}`);
     if (clock >= recording.length) {
       play(false);
-      ending('that was the minute', recording.madeUp ? 'In a real call, every movement comes from the person\'s camera. This minute was made up to show the drawing.' : `This was a recording, not a live call.${home ? '' : ` Still Here is ${WHAT[0].toLowerCase()}${WHAT.slice(1)}`}`, 'Play again');
+      ending('That was the minute', recording.madeUp ? 'In a real call, every movement comes from the person\'s camera. This minute was made up to show the drawing.' : `This was a recording, not a live call.${home ? '' : ` Still Here is ${WHAT[0].toLowerCase()}${WHAT.slice(1)}`}`, 'Play again');
     }
   }
   requestAnimationFrame(frame);
 }
 
-// With no voice, the first moment goes by unseen, so the drawing is whole from the first frame instead of fading in.
-function settle() {
-  if (recording.voice || clock) return;
-  while (clock < 900) { step(1000 / 60); figure.update(phone.look(clock), 1000 / 60); }
-}
-
 function play(on) {
-  if (on) settle();
   playing = on; waiting = false; before = null;
   if (on) speaker?.ctx.resume(); else speaker?.hush();
   $('icon').setAttribute('d', on ? PAUSE : PLAY);
@@ -76,13 +100,30 @@ function play(on) {
 function weaken() {
   const x = $('network').value / 1000;
   kbps = speedAt(x);
-  $('network').style.setProperty('--at', `${x * 100}%`);
+  $('track').style.setProperty('--at', `${x * 100}%`);
   const text = kbps === 0 ? 'no signal' : `${kbps < 1 ? kbps.toFixed(1) : Math.round(kbps)} kbit/s`;
-  $('speed').textContent = text;
-  $('network').setAttribute('aria-valuetext', text);
+  set('speed', text); $('network').setAttribute('aria-valuetext', text);
 }
 
-const WHAT = 'A call that shows you\'re there when the network can\'t carry video.';
+// The same minute, sent over four networks at once.
+function four() {
+  const who = recording.name, on = (speed) => () => speed;
+  for (const [speed, title, text] of [
+    [on(TOP), '30 kbit/s', `A face that moves when ${who} moves.`], [on(2), '2 kbit/s', `${who}'s breathing.`], [on(.3), '0.3 kbit/s', `${who}'s heartbeat.`],
+    [(t) => (t < 1500 ? TOP : 0), 'Nothing', 'The last picture, held still, and how long ago it was.'],
+  ]) {
+    const li = document.createElement('li'), view = document.createElement('div'), canvas = document.createElement('canvas'), since = document.createElement('span'), h = document.createElement('h3'), p = document.createElement('p');
+    view.className = 'view'; since.className = 'since'; h.textContent = title; p.textContent = text; canvas.setAttribute('aria-hidden', 'true'); view.append(canvas, since); li.append(view, h, p); $('four').append(li);
+    const o = { speed, visible: false, draw() {
+      const d = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight, f = o.feed.figure, c = canvas.getContext('2d');
+      if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); f.drawn = ''; }
+      if (o.last !== f) { o.last = f; f.drawn = ''; f.floor = [.85, 1.05]; f.seat = (a, b) => ({ S: Math.min(b * .44, a * .62), ox: a * .5, oy: b * .42, hy: b * .45 }); }
+      c.setTransform(d, 0, 0, d, 0, 0); f.draw(c, w, h); view.style.setProperty('--sky', f.scene().sky);
+      const seen = o.feed.phone.look(clock), text = seen.level === 'silent' || seen.level === 'away' ? ago(seen.heardAgo) : ''; if (since.textContent !== text) since.textContent = text;
+    } };
+    others.push(o); new IntersectionObserver(([e]) => { o.visible = e.isIntersecting; if (o.visible && o.feed) o.draw(); }).observe(view);
+  }
+}
 
 // front: this is the front page, so it also says what Still Here is
 export async function replay(bytes, front = false) {
@@ -90,23 +131,26 @@ export async function replay(bytes, front = false) {
   home = front;
   recording = unpack(bytes);
   const day = new Date(`${recording.madeAt}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-  $('label').textContent = recording.madeUp ? 'recording, made-up movement' : `recording, ${day}`;
-  $('network').addEventListener('input', () => { weaken(); if (!playing && $('ring').hidden && $('end').hidden) play(true); });       // a slider that does nothing looks broken
+  $('label').textContent = recording.madeUp ? 'Made-up movement. Nobody was filmed.' : `Recording, ${day}`;
+  const move = () => { touring = false; weaken(); if (!playing && $('ring').hidden && $('end').hidden) play(true); };       // a slider that does nothing looks broken
+  $('network').addEventListener('input', move);
+  for (const b of $('zones').children) b.onclick = () => { $('network').value = b.dataset.to; move(); };
   $('toggle').addEventListener('click', () => play(!playing));
-  $('again').addEventListener('click', () => { $('end').hidden = true; connect(); play(true); });
+  const start = () => { touring = home && !recording.voice && !calm; $('network').value = 1000; weaken(); };
+  $('again').addEventListener('click', () => { $('end').hidden = true; kbps = TOP; connect(); start(); play(true); });
   // Hidden behind another tab, it waits. A silent one carries on when you're back, unless you were the one who paused it.
   // One with a voice waits for Play, so nobody is startled.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (playing) { play(false); waiting = !recording.voice; } } else if (waiting) play(true);
   });
-  connect(); weaken(); set('name', recording.name); requestAnimationFrame(frame);
-  const beside = front && matchMedia('(min-width:900px)').matches;       // wide screens have room for the introduction beside it
-  if (recording.voice || (front && !beside)) {            // sound needs a tap first
-    const sound = recording.voice && import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null);
+  if (front) four();
+  connect(); start(); if (!front) set('name', recording.name); requestAnimationFrame(frame);
+  if (recording.voice) {            // sound needs a tap first
+    const sound = import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null);
     pose(recording.look, true);
-    if (front && !beside) cover({ big: 'Still Here', small: WHAT, button: 'See how it works', note: recording.madeUp ? 'One minute with made-up movement. Nobody was measured. Drag the slider to weaken the network.' : `One real minute, recorded on ${day}. It isn't live. Drag the slider to weaken the network.` });
+    if (front) cover({ big: 'Still Here', small: WHAT, button: 'Play', note: `One real minute, recorded on ${day}. It isn't live. Drag the slider to weaken the network.` });
     else cover({ big: recording.name, small: 'one minute, kept from a call', button: 'Play', note: `This is a recording from ${day}. It isn't live. Video is never kept, only their voice and what the camera read.` });
-    $('answer').onclick = async () => { uncover(); if (!recording.voice) return play(true); speaker = new Speaker(); const s = await sound; if (s) await speaker.load(s.OpusDecoder); play(true); };
-  } else play(true);
-  if (location.search.includes('test')) globalThis.stillHere = { get seen() { return phone.look(clock); }, get clock() { return clock; }, get heard() { return speaker?.heard; }, jump(ms) { while (clock < ms) { step(1000 / 60); figure.update(phone.look(clock), 1000 / 60); } }, play };
+    $('answer').onclick = async () => { uncover(); speaker = new Speaker(); const s = await sound; if (s) await speaker.load(s.OpusDecoder); play(true); };
+  } else { picture(0); play(!calm); }          // for people who ask for less motion, it waits for Play
+  if (location.search.includes('test')) globalThis.stillHere = { get seen() { return main.phone.look(clock); }, get clock() { return clock; }, get figure() { return main.figure; }, get heard() { return speaker?.heard; }, jump(ms) { while (clock < ms) { if (touring) tour(); step(1000 / 60); } picture(0); }, play };
 }

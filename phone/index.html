@@ -3,132 +3,186 @@
 <head>
 <meta charset="utf-8">
 <title>Still Here</title>
-<meta name="claude:search" content="A phone page showing a person as a living drawing, with a slider that weakens the network from face to breath to heartbeat. Marigold sky, sunset silhouette, coral heart at night.">
+<meta name="claude:search" content="A call page showing a person made of thousands of dots on blue, with a slider that weakens the network until one orange dot, their heartbeat, is left between the words Still and Here.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffc02e">
+<meta name="theme-color" content="#2338c4">
 <meta name="description" content="A call that shows you're there when the network can't carry video.">
 <meta property="og:title" content="Still Here">
 <meta property="og:description" content="Tap to join the call. No app needed.">
 <meta property="og:image" content="/card.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%232338c4'/%3E%3Ccircle cx='12' cy='12' r='6.500' fill='%23ff6a2b'/%3E%3C/svg%3E">
 <style>
 @font-face{font-family:Display;src:url(fonts/display.woff2) format("woff2");font-display:swap}
-@font-face{font-family:Text;src:url(fonts/text.woff2) format("woff2");font-display:swap}
-:root{color-scheme:light;--sky:#ffc02e;--shirt:#2a1e68;--text:#170f38;--cream:#fff1d6;--gold:#ffc02e;--coral:#ff5a3c;--ink:#170f38;--soft:#c5bbea;--line:#5546a8}
+@font-face{font-family:Text;src:url(fonts/text.woff2) format("woff2");font-weight:400 600;font-display:swap}
+/* Blue, ink and white, set by the drawing as the network changes. Orange means one thing only: a heartbeat that arrived. */
+:root{color-scheme:dark;--sky:#2338c4;--ink:#0b1030;--white:#fff;--soft:#d3daff;--glass:#0b103059;--side:clamp(18px,3.300vw,56px)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
-body{margin:0;background:var(--sky);color:var(--cream);font:17px/1.4 Text,system-ui,sans-serif;overflow:hidden}
+body{margin:0;background:var(--sky);color:var(--white);font:500 17px/1.4 Text,system-ui,sans-serif;overflow:hidden}
 [hidden]{display:none!important}
-#spoken{position:fixed;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
-#app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
-header,footer{position:relative;width:100%;max-width:560px;margin:auto}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(18px + env(safe-area-inset-top)) 22px 0;color:var(--text);transition:color .3s}
-h1{font:900 26px/1 Display,system-ui;margin:0;letter-spacing:-.02em;overflow-wrap:anywhere}
-#label{background:var(--ink);color:var(--cream);border-radius:99px;padding:7px 14px;font-size:15px;line-height:1.2;text-align:center}
-main{position:relative}
-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#words{position:absolute;inset:auto 0 0;padding:70px 22px 12px;text-align:center;opacity:0;transition:opacity .35s;pointer-events:none;background:linear-gradient(transparent,var(--shirt) 55%)}
-#words.on{opacity:1}
-#words p{max-width:22ch;margin-inline:auto;text-wrap:balance}
-#big{font:900 clamp(46px,17vw,84px)/.92 Display,system-ui;letter-spacing:-.045em;margin:0}
-#over{margin:0 0 6px;font-size:19px}
-#small{margin:10px 0 0;color:var(--soft);font-size:18px}
-#words.low #small{max-width:27ch;color:var(--cream)}
-#words.lost #big{font-size:clamp(38px,12.500vw,62px);max-width:none;font-variant-numeric:tabular-nums}
-footer{position:relative;padding:18px 22px calc(20px + env(safe-area-inset-bottom));display:grid;gap:10px}
-main::after{content:"";position:absolute;top:calc(100% - 1px);left:0;right:0;height:100vh;background:var(--shirt)}.covered main::after{display:none}
-.net{margin-bottom:4px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:18px}
-#speed{color:var(--soft);white-space:nowrap;font-variant-numeric:tabular-nums}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:-4px 0 -6px;background:none;display:block;cursor:grab;touch-action:none}
-input[type=range]::-webkit-slider-runnable-track{height:12px;border-radius:9px;background:linear-gradient(90deg,var(--gold) var(--at,100%),var(--line) var(--at,100%))}
-input[type=range]::-moz-range-track{height:12px;border-radius:9px;background:linear-gradient(90deg,var(--gold) var(--at,100%),var(--line) var(--at,100%))}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:36px;height:36px;margin-top:-12px;border-radius:50%;background:var(--cream);border:0}
-input[type=range]::-moz-range-thumb{width:36px;height:36px;border-radius:50%;background:var(--cream);border:0}
-#zones{display:grid;grid-template-columns:11% 25% 30% 34%;margin:0;padding:0;list-style:none;font-size:15px;color:var(--soft)}
-#zones li{transition:color .3s}#zones li:last-child{text-align:right}
-#zones[data-now=pulse] .z1,#zones[data-now=breath] .z2,#zones[data-now=face] .z3{color:var(--gold)}
-:focus-visible{outline:3px solid var(--coral);outline-offset:4px;border-radius:12px}
-.play{display:flex;align-items:center;gap:14px}
-#bar{flex:1;height:4px;border-radius:4px;background:var(--line);overflow:hidden}
-#bar i{display:block;height:100%;width:0;background:var(--soft)}
-button{font:inherit;border:0;color:inherit;background:none;cursor:pointer}
-#toggle{width:44px;height:44px;margin:-6px 0 -6px -8px;padding:10px;color:var(--cream)}
-#toggle svg{width:24px;height:24px;fill:currentColor;display:block}
+p,h1,h2,h3,ul{margin:0;padding:0}
+button{font:inherit;border:0;color:inherit;background:none;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid var(--white);outline-offset:3px;border-radius:8px}
+#spoken,.front #name{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#spoken{position:fixed}
+#app{position:relative;height:100%;height:100svh;overflow:hidden;background:var(--sky)}
+main{position:absolute;inset:0}
+canvas{display:block}
+#picture{position:absolute;inset:0;width:100%;height:100%}
+header{position:absolute;inset:0 0 auto;display:flex;align-items:baseline;gap:14px;padding:calc(18px + env(safe-area-inset-top)) var(--side) 0}
+#name{font:26px/1 Display,system-ui;overflow-wrap:anywhere}
+#label{font-size:15px;line-height:1.25;color:var(--soft)}
+
+/* Two words with the person between them. "Still" and "Here" while a heartbeat arrives; how long it has been when nothing does. */
+#words{position:absolute;inset:0;pointer-events:none}
+#big{font-family:Display,system-ui;letter-spacing:-.025em;line-height:.8}
+#big.two{position:absolute;inset:0}
+#big .a,#big .b{position:absolute;white-space:nowrap}
+#big .a{left:var(--side);top:calc(70px + env(safe-area-inset-top));font-size:min(29vw,19svh)}
+#big .b{right:var(--side);bottom:calc(178px + env(safe-area-inset-bottom));font-size:min(31vw,20svh)}
+.lost #big .a{font-size:min(34vw,21svh)}.lost #big .b{font-size:min(16.500vw,10svh);right:auto;left:var(--side)}
+.lost #big .a.long{font-size:min(27vw,20svh)}
+#over{position:absolute;left:var(--side);top:calc(46px + env(safe-area-inset-top));font-size:18px;font-weight:600}
+#big:not(.two){position:absolute;left:var(--side);right:var(--side);bottom:calc(178px + env(safe-area-inset-bottom));font-size:min(15vw,72px);line-height:.92;text-wrap:balance}
+#small{position:absolute;left:var(--side);right:var(--side);bottom:calc(126px + env(safe-area-inset-bottom));font-size:18px;line-height:1.3;max-width:32ch;text-wrap:pretty}
+
+footer{position:absolute;inset:auto 0 0;padding:0 var(--side) calc(16px + env(safe-area-inset-bottom))}
+#replay{display:grid;gap:2px}
+.net{display:flex;align-items:center;gap:10px;font-size:16px}
+.net label{white-space:nowrap}#speed{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--soft);white-space:nowrap}
+#toggle{width:44px;height:44px;margin:0 -4px 0 -12px;display:grid;place-items:center;flex:none}
+#toggle svg{width:22px;height:22px;fill:currentColor;display:block}
+/* the network, as dots: what's left of it is bright */
+#track{position:relative;height:40px;display:flex;align-items:center}
+#track i{position:absolute;inset:14px 0;background:radial-gradient(circle closest-side,#fff 92%,transparent) 0 50%/12px 8px repeat-x;opacity:.3;pointer-events:none}
+#track i+i{opacity:1;clip-path:inset(0 calc(100% - var(--at,100%)) 0 0)}
+input[type=range]{-webkit-appearance:none;appearance:none;position:relative;width:100%;height:40px;margin:0;background:none;display:block;cursor:grab;touch-action:none}
+input[type=range]:active{cursor:grabbing}
+input[type=range]::-webkit-slider-runnable-track{height:32px;background:none}
+input[type=range]::-moz-range-track{height:32px;background:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;border-radius:50%;background:var(--white);border:0;box-shadow:0 0 0 5px var(--sky)}
+input[type=range]::-moz-range-thumb{width:32px;height:32px;border-radius:50%;background:var(--white);border:0;box-shadow:0 0 0 5px var(--sky)}
+input[type=range]:focus-visible{outline:0}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(--sky),0 0 0 7px var(--white)}
+input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 4px var(--sky),0 0 0 7px var(--white)}
+#zones{display:grid;grid-template-columns:20fr 26fr 27fr 27fr;font-size:15px}
+#zones button{min-height:36px;text-align:left;color:var(--soft);white-space:nowrap}
+#zones button:last-child{text-align:right}
+#zones[data-now=silent] .z0,#zones[data-now=away] .z0,#zones[data-now=pulse] .z1,#zones[data-now=breath] .z2,#zones[data-now=face] .z3{color:var(--white);font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
+.play{display:flex;align-items:center;gap:14px}.front .play{display:none}
+#bar{flex:1;height:4px;border-radius:4px;background:var(--glass);overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--white)}
 #clock{color:var(--soft);font-variant-numeric:tabular-nums;font-size:15px}
-.pill{background:var(--gold);color:var(--ink);border-radius:99px;min-height:64px;padding:0 46px;font-size:21px}
-/* before a call: their name on the sky, their shape below, the answer button on their shirt */
-.covered header,.covered footer{visibility:hidden}.covered main{grid-row:1/4;grid-column:1}.covered header{grid-row:1;grid-column:1}.covered footer{grid-row:3;grid-column:1}
-#ring{position:fixed;inset:0;max-width:560px;margin:auto;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(46px + env(safe-area-inset-top)) 24px calc(30px + env(safe-area-inset-bottom))}
-#ring h2{font:900 clamp(54px,19vw,92px)/.9 Display,system-ui;letter-spacing:-.05em;margin:0;color:var(--text);overflow-wrap:anywhere;text-wrap:balance}
-#ringsmall{margin:10px 0 auto;color:var(--text);font-size:21px}
-#ringlabel{margin:16px 0 0;max-width:33ch;color:var(--cream);font-size:16px;text-wrap:balance}
-#end{position:fixed;inset:0;background:#1b1440ee;display:grid;place-content:center;justify-items:center;text-align:center;gap:16px;padding:28px}
-#end h2{font:900 clamp(48px,16vw,80px)/.92 Display,system-ui;letter-spacing:-.045em;margin:0;text-wrap:balance}
-#end p{margin:0 0 10px;color:var(--soft);max-width:28ch;font-size:18px;text-wrap:balance}
+
+/* in a call */
+body.call #replay{display:none}body:not(.call) #live{display:none}
+body.call #small{bottom:calc(140px + env(safe-area-inset-bottom))}
+body.call #big .b,body.call #big:not(.two){bottom:calc(206px + env(safe-area-inset-bottom))}
+body.incall #big .a{top:calc(84px + env(safe-area-inset-top));font-size:min(26vw,19svh)}
+body.incall.lost #big .a{font-size:min(36vw,22svh)}body.incall.lost #big .a.long{font-size:min(20vw,18svh)}
+body.incall #over{top:calc(60px + env(safe-area-inset-top));max-width:58vw}
+#live{display:flex;justify-content:center;gap:4px;max-width:460px;margin:auto}
+#live button{flex:1;display:grid;justify-items:center;gap:7px;font-size:14px;line-height:1.1}
+#live svg{width:62px;height:62px;padding:18px;border-radius:50%;background:#0b103073;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#live button[aria-pressed=true] svg{background:var(--white);color:var(--ink)}.slash{opacity:0}[aria-pressed=true] .slash{opacity:1}
+#live #hang svg{background:var(--ink);padding:16px;box-shadow:inset 0 0 0 2px #ffffff80}
+#live button:focus-visible{outline:0}#live button:focus-visible svg{outline:3px solid var(--white);outline-offset:3px}
+
+/* before and after a call */
+#ring,#end{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(56px + env(safe-area-inset-top)) 22px calc(26px + env(safe-area-inset-bottom))}
+#ring h2,#end h2{font:clamp(60px,24vw,150px)/.84 Display,system-ui;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:balance}
+#ring h2.long{font-size:clamp(44px,14vw,96px)}
+#ringsmall{margin:14px 0 auto;font-size:22px;line-height:1.25;max-width:24ch;text-wrap:balance}
+#ringlabel{margin-top:20px;max-width:36ch;font-size:16px;line-height:1.35;text-wrap:balance}
+.round{width:148px;height:148px;flex:none;border-radius:50%;background:var(--white);color:var(--ink);font-size:23px;font-weight:600;line-height:1.05;padding:10px}
+.round:focus-visible{border-radius:50%;outline-offset:6px}
+.covered header,.covered footer,.covered #words{visibility:hidden}
+#end{justify-content:center;gap:22px;background:#101842}
+#end h2{font-size:clamp(50px,16vw,120px)}#end p{max-width:32ch;font-size:19px;color:var(--soft);text-wrap:balance}
+
 /* real video lies over the drawing, lined up with it, and fades away to show it */
 #real{position:fixed;inset:0;overflow:hidden;opacity:0;transition:opacity .8s;pointer-events:none;z-index:1}
 #real video{position:absolute;left:0;top:0;max-width:none;object-fit:fill;transform-origin:0 0}
-#real::after{content:"";position:absolute;inset:0;background:linear-gradient(#170f3899,transparent 22%,transparent 70%,#170f38cc)}
-.video #real{opacity:1}#app header,#app footer{z-index:2}.video header{color:var(--cream)}
-#ring,#end{z-index:3}
-body.call #replay{display:none}
-#live{display:none;gap:12px}
-body.call #live{display:flex}
-#live button{flex:1;border-radius:26px;min-height:72px;font-size:14px;line-height:1.15;background:var(--line);color:var(--cream);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:6px 2px}
-#live svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#live button[aria-pressed=true]{background:var(--cream);color:var(--ink)}.slash{opacity:0}[aria-pressed=true] .slash{opacity:1}
-#live #hang{background:var(--coral);color:var(--ink)}
+#real::after{content:"";position:absolute;inset:0;background:linear-gradient(#0b1030a6,transparent 24%,transparent 62%,#0b1030d9)}
+.video #real{opacity:1}#app header,#app footer{z-index:2}
 /* you, in the corner: exactly what is reaching them */
-body.incall header{justify-content:flex-start}
-#mine{position:fixed;z-index:3;top:calc(14px + env(safe-area-inset-top));right:14px;width:clamp(92px,27vw,150px);aspect-ratio:3/4;border-radius:22px;overflow:hidden;background:var(--sky);box-shadow:0 0 0 3px #170f3833,0 10px 28px #170f3855}
+#mine{position:fixed;z-index:2;top:calc(14px + env(safe-area-inset-top));right:14px;width:clamp(88px,25vw,150px);aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:var(--sky);box-shadow:0 0 0 2px #ffffffb3}
 #mine canvas,#mine .real{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
 #mine .real{overflow:hidden;opacity:0;transition:opacity .6s}#mine.video .real{opacity:1}#mine .real video{position:absolute;left:0;top:0;max-width:none;object-fit:fill;transform-origin:0 0}
 #mine.faint canvas,#mine.faint .real{filter:saturate(.25) brightness(.6)}
-#mineword{position:absolute;inset:auto 0 0;margin:0;padding:18px 8px 9px;font-size:13px;line-height:1.15;text-align:center;color:var(--cream);background:linear-gradient(transparent,#170f38dd 45%)}#mineword:empty{display:none}
+#mineword{position:absolute;inset:auto 0 0;padding:16px 6px 7px;font-size:13px;line-height:1.15;text-align:center;background:linear-gradient(transparent,#0b1030d9 45%)}#mineword:empty{display:none}
 body:not(.incall) #mine{display:none}
-#looks{position:fixed;inset:auto 0 0;z-index:4;max-width:560px;margin:auto;background:var(--ink);border-radius:30px 30px 0 0;padding:24px 20px calc(22px + env(safe-area-inset-bottom));display:grid;gap:16px}
-#looks h2{font:900 30px/1 Display,system-ui;letter-spacing:-.03em;margin:0}#looks p{margin:0;color:var(--soft);font-size:16px}
-#hair{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:8px}
-.head{padding:0;aspect-ratio:1;border-radius:18px;background:var(--gold);overflow:hidden;opacity:.6}.head canvas{position:static;display:block;width:100%;height:100%}.head[aria-pressed=true]{opacity:1;outline:4px solid var(--cream)}
-#you{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.tone{width:44px;height:44px;border-radius:50%;padding:0}.tone[aria-pressed=true]{outline:4px solid var(--cream);outline-offset:2px}
-.chip{border-radius:99px;min-height:44px;padding:0 18px;box-shadow:inset 0 0 0 2px var(--line)}.chip[aria-pressed=true]{background:var(--cream);color:var(--ink)}
-#done{justify-self:stretch;min-height:56px}
-/* the front page on a wide screen: what this is on the left, the phone on the right */
-#about{display:none}.front #ringsmall{margin:auto 0 18px;max-width:21ch;text-wrap:balance;color:var(--cream);font-size:23px;line-height:1.25}.front #ringlabel{color:var(--soft)}
-@media (min-width:900px){
-.front{background:#1b1440}.front #about{display:flex;flex-direction:column;justify-content:center;gap:22px;position:fixed;inset:0 calc(min(480px,42vw) + 9vw) 0 7vw;max-width:680px}
-#about h2{font:900 clamp(72px,8.500vw,138px)/.86 Display,system-ui;letter-spacing:-.05em;margin:0 0 6px;color:var(--gold)}
-#about p{margin:0;font-size:19px;color:var(--soft);max-width:46ch}#about .lead{font-size:28px;line-height:1.25;color:var(--cream);max-width:25ch;text-wrap:balance}
-.front #app,.front #ring,.front #end{position:fixed;inset:max(20px,calc(50vh - 440px)) 6vw max(20px,calc(50vh - 440px)) auto;width:min(480px,42vw);height:auto;border-radius:46px;overflow:hidden}
-.front #app{background:var(--sky)}.front #big{font-size:76px}.front #words.lost #big{font-size:clamp(38px,4.100vw,56px)}.front #ring h2{font-size:76px}.front #end h2{font-size:64px}}
-@media (max-height:620px){#about{gap:12px!important}footer{gap:6px;padding-block:8px 12px}#big{font-size:46px}#ring{padding-block:26px 18px}#ring h2{font-size:52px}.pill{min-height:54px}}
+#looks{position:fixed;inset:auto 0 0;z-index:4;max-width:560px;max-height:100%;overflow:auto;margin:auto;background:var(--ink);padding:26px 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:16px}
+#looks h2{font:32px/1 Display,system-ui}#looks p{color:var(--soft);font-size:16px}
+#hair{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.head{aspect-ratio:1;border-radius:50%;background:#2338c4;overflow:hidden}.head canvas{width:100%;height:100%}.head[aria-pressed=true]{outline:4px solid var(--white);outline-offset:-1px}.head:focus-visible{border-radius:50%}
+#you{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.tone{width:44px;height:44px;border-radius:50%}.tone[aria-pressed=true]{outline:4px solid var(--white);outline-offset:2px}
+.chip{border-radius:99px;min-height:44px;padding:0 18px;box-shadow:inset 0 0 0 2px #7d95ff}.chip[aria-pressed=true]{background:var(--white);color:var(--ink);box-shadow:none}
+#done{min-height:56px;border-radius:99px;background:var(--white);color:var(--ink);font-size:20px;font-weight:600}
+
+/* the front page */
+#lead,#more{display:none}
+.front{overflow:auto;height:auto}
+.front #lead{display:block;position:absolute;left:var(--side);right:var(--side);bottom:calc(192px + env(safe-area-inset-bottom));font-size:18px;line-height:1.25;font-weight:600;text-wrap:balance;z-index:1}
+.front #app{min-height:560px}.front header{padding-top:calc(14px + env(safe-area-inset-top))}
+.front #big .a{top:calc(44px + env(safe-area-inset-top))}.front #big .b{bottom:calc(250px + env(safe-area-inset-bottom))}
+.front.lost #big .a{top:calc(84px + env(safe-area-inset-top))}.front.lost #lead{visibility:hidden}
+.front #small{font-size:17px;bottom:calc(140px + env(safe-area-inset-bottom))}
+#more{background:var(--ink);padding:clamp(56px,8vw,120px) var(--side)}.front #more{display:block}
+#more h2{font:clamp(40px,6.400vw,96px)/.92 Display,system-ui;letter-spacing:-.025em;text-wrap:balance;max-width:14ch}
+#four{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(10px,1.400vw,22px);margin-top:clamp(32px,4vw,60px)}
+#four .view{position:relative;aspect-ratio:3/4;overflow:hidden;background:var(--sky)}
+#four canvas{position:absolute;inset:0;width:100%;height:100%}
+#four .since{position:absolute;inset:auto 14px 16px;font:clamp(24px,2.600vw,42px)/.9 Display,system-ui}
+#four h3{font:600 20px/1.2 Text,system-ui;margin-top:14px}#four p{color:var(--soft);font-size:17px;max-width:26ch}
+#facts{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(24px,4vw,64px);margin-top:clamp(48px,6vw,90px)}
+#facts p{max-width:36ch;font-size:19px;line-height:1.45}
+@media (max-width:799px){#four{grid-template-columns:1fr 1fr}#facts{grid-template-columns:1fr}#four li{margin-bottom:14px}}
+
+/* wide: the words stand either side of the person */
+@media (min-width:800px),(min-aspect-ratio:1/1){
+#big .a,#big .b,.front #big .a,.front #big .b,body.call #big .b,body.incall #big .a{top:41%;bottom:auto;translate:0 -50%;font-size:min(15.200vw,34svh)}
+.lost #big .a,.front.lost #big .a,body.incall.lost #big .a{top:41%;font-size:min(24vw,50svh)}
+.lost #big .b,.front.lost #big .b{left:auto;right:var(--side);font-size:min(8.200vw,20svh);white-space:normal;width:min-content;line-height:.86}
+.lost #big .a.long,body.incall.lost #big .a.long{font-size:min(11vw,30svh)}
+#over,body.incall #over{top:auto;bottom:calc(59% + min(12vw,25svh));font-size:clamp(18px,1.700vw,26px)}
+header{padding-top:28px}#label{font-size:16px}
+.front header{justify-content:flex-end;padding-top:28px}
+.front #lead{top:28px;bottom:auto;right:auto;max-width:17em;font-size:clamp(20px,1.900vw,30px)}
+.front.lost #lead{visibility:visible}
+#small,.front #small{bottom:40px;right:auto;font-size:clamp(17px,1.500vw,23px);max-width:min(21ch,23vw)}
+body.call #small{bottom:48px;max-width:22ch}
+#big:not(.two),body.call #big:not(.two){bottom:110px;font-size:min(9vw,110px)}
+footer{left:auto;box-sizing:content-box;width:clamp(300px,28vw,390px);padding-bottom:26px}
+body.call footer{left:0;width:auto}
+/* the caller's name where "Still" goes, and Answer where "Here" goes */
+#ring h2{position:absolute;left:var(--side);top:41%;translate:0 -50%;max-width:34vw;text-align:left;font-size:min(13vw,32svh)}#ring h2.long{font-size:min(7vw,20svh)}
+#ringsmall{position:absolute;left:var(--side);top:calc(41% + min(8vw,19svh));margin:0;font-size:clamp(20px,2vw,30px);text-align:left}
+#answer{position:absolute;right:calc(var(--side) + 7vw);top:41%;translate:0 -50%;width:min(16vw,34svh);height:min(16vw,34svh);font-size:clamp(20px,2.200vw,34px)}
+#ringlabel{position:absolute;left:var(--side);bottom:40px;margin:0;text-align:left;max-width:24ch;font-size:clamp(16px,1.500vw,21px)}
+#end h2{font-size:min(12vw,20svh)}
+}
+@media (max-height:560px){.round{width:104px;height:104px;font-size:19px}#ringlabel{bottom:18px}.front #app{min-height:340px}.front.lost #lead{visibility:hidden}#over,body.incall #over{bottom:calc(59% + min(12vw,27svh))}#small,.front #small{bottom:18px}footer{padding-bottom:10px}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
 </style>
 </head>
 <body>
-<div id="real"><video id="video" autoplay playsinline muted></video></div>
-<section id="about">
-  <h2>Still<br>Here</h2>
-  <p class="lead">A call that shows you're there when the network can't carry video.</p>
-  <p>On a good network, you see each other on video. When it gets weak, the person becomes a drawing that moves as they do. Then you get only their breathing. Then only their heartbeat.</p>
-  <p>This is the drawing. Drag the slider to weaken the network. When nothing gets through, the drawing stops, and you're told how long it has been.</p>
-</section>
 <p id="spoken" role="status"></p>
 <div id="app">
-  <header><h1 id="name">Still Here</h1><span id="label">loading</span></header>
+  <div id="real"><video id="video" autoplay playsinline muted></video></div>
   <main>
+    <div id="words"><p id="over"></p><p id="big"></p></div>
     <canvas id="picture" role="img" aria-label="A drawing"></canvas>
-    <div id="words"><p id="over"></p><p id="big"></p><p id="small"></p></div>
+    <p id="lead">A call that shows you're there when the network can't carry video.</p>
+    <p id="small"></p>
   </main>
+  <header><h1 id="name">Still Here</h1><span id="label">loading</span></header>
   <footer>
     <div id="replay">
-      <div class="net"><label for="network">Drag to weaken the network</label><span id="speed"></span></div>
-      <input id="network" type="range" min="0" max="1000" value="1000">
-      <ul id="zones" aria-hidden="true"><li></li><li class="z1">heartbeat</li><li class="z2">breathing</li><li class="z3">face</li></ul>
-      <div class="play">
-        <button id="toggle" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="icon" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
-        <div id="bar"><i></i></div><span id="clock">0:00</span>
-      </div>
+      <div class="net"><button id="toggle" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="icon" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><label for="network">Drag to weaken the network</label><span id="speed"></span></div>
+      <div id="track"><i></i><i></i><input id="network" type="range" min="0" max="1000" value="1000"></div>
+      <div id="zones"><button class="z0" data-to="60">Nothing</button><button class="z1" data-to="330">Heartbeat</button><button class="z2" data-to="600">Breathing</button><button class="z3" data-to="1000">Face</button></div>
+      <div class="play"><div id="bar"><i></i></div><span id="clock">0:00</span></div>
     </div>
     <div id="live">
       <button id="talk" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg><span id="talktext">Mute</span></button>
@@ -137,18 +191,27 @@ body:not(.incall) #mine{display:none}
       <button id="hang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1.500v-2.500a11 11 0 0 0-6 0v2.500L5 17z"/></svg><span>End call</span></button>
     </div>
   </footer>
+  <section id="ring" hidden>
+    <h2 id="caller"></h2><p id="ringsmall"></p>
+    <button class="round" id="answer"></button><p id="ringlabel"></p>
+  </section>
+  <section id="end" hidden>
+    <h2 id="endbig"></h2><p id="endsmall"></p><button class="round" id="again"></button>
+  </section>
 </div>
+<section id="more">
+  <h2>The same moment on four networks</h2>
+  <ul id="four"></ul>
+  <div id="facts">
+    <p>Nothing here is guessed. Every movement is a reading that arrived. When readings stop, the picture stops, and you're told how long it has been.</p>
+    <p>The caller's laptop reads face points, breathing and heartbeat through its camera, with Presage's SmartSpectra SDK. The other person only taps a link on their phone.</p>
+    <p>The camera and microphone turn on only when you press the button. Either of you can turn them off. This isn't a medical device.</p>
+  </div>
+</section>
 <div id="mine" role="group" aria-label="You" hidden><canvas aria-hidden="true"></canvas><div class="real"><video id="preview" autoplay playsinline muted></video></div><p id="mineword"></p></div>
 <section id="looks" role="dialog" aria-label="Your drawing" hidden>
-  <h2>your drawing</h2><p>They see this when your network can't carry video. It moves as you do.</p>
-  <div id="hair" role="group" aria-label="Hair"></div><div id="you"></div><button class="pill" id="done">Done</button>
-</section>
-<section id="ring" hidden>
-  <h2 id="caller"></h2><p id="ringsmall"></p>
-  <button class="pill" id="answer"></button><p id="ringlabel"></p>
-</section>
-<section id="end" hidden>
-  <h2 id="endbig"></h2><p id="endsmall"></p><button class="pill" id="again"></button>
+  <h2>Your drawing</h2><p>They see this when your network can't carry video. It moves as you do.</p>
+  <div id="hair" role="group" aria-label="Hair"></div><div id="you"></div><button id="done">Done</button>
 </section>
 <script type="module" src="main.js"></script>
 </body>

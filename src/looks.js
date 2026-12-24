@@ -23,7 +23,7 @@ export function chooser(hair, you, change) {
     for (const b of hair.children) {
       const f = new Figure({ ...look, hair: b.dataset.hair }), c = b.firstChild.getContext('2d');
       f.update({ level: 'face', face: SAMPLE, breath: null, beat: null, heartKnown: false }, 5000);
-      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 168, 168); c.setTransform(1.12, 0, 0, 1.12, -9, -36); f.draw(c, 166, 246);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 168, 168); f.floor = [.8, 1.1]; f.seat = () => ({ S: 100, ox: 84, oy: 90 }); f.draw(c, 168, 168);
     }
   };
 }
