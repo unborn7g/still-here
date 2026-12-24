@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { WebSocketServer } from 'ws';
 import { ACK, BUNDLE, Line, THEIRS, ackFor, readAck } from '../src/line.js';
@@ -12,12 +13,13 @@ import { FILM, FILMED } from '../src/film.js';
 import { shrink } from './picture.js';
 import { lan, relay } from './relay.js';
 import { startPretend } from './pretend.js';
+import { Moment, PHOTO, PhotoOut, WHOLE, unpackPhoto } from '../src/photo.js';
 import files from 'pages';                          // the built pages, put in by scripts/build.js
 
 const PORT = Number(process.env.STILL_HERE_PORT) || 4310, NEAR = PORT + 1, folder = process.cwd();
 const PRETEND = process.argv.includes('--practice'), IDLE = 10 * 60_000;
 const settingsAt = path.join(folder, 'still-here-settings.json');
-let settings = { name: '', look: { hair: 'short', skin: 1, glasses: false, beard: false }, relay: '', video: true, minutes: [] };
+let settings = { name: '', look: { hair: 'short', skin: 1, glasses: false, beard: false }, relay: '', video: true, photo: true, minutes: [] };
 try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsAt, 'utf8')) }; } catch { /* first time */ }
 const save = () => fs.writeFileSync(settingsAt, JSON.stringify(settings, null, 2));
 
@@ -37,6 +39,11 @@ let stage = 'setup', camera = null, t0 = 0, hint = '', trouble = '', detail = ''
 let ws = null, room = '', secret = '', session = '', phone = { here: false, answered: false }, them = '', phoneAt = 0, owed = null, owedAt = 0, ackAt = 0, tries = 0, relayOk = false, relayProblem = '';
 let line = null, kept = [], muted = false, heartHidden = false, page = null, lastKept = null, gotAt = 0, pictureAt = 0;
 const clock = () => Date.now() - t0;
+// One small still picture of you, so their phone can draw you. It's taken once, kept only in memory, and gone when the call ends.
+const photo = new PhotoOut((b) => ws?.readyState === 1 && ws.send(b)), moment = new Moment(); let snapAt = 0, snaps = 0;
+const wanted = () => settings.photo && !PRETEND && !!camera && !photo.bytes;
+const showPhoto = () => page?.send(photo.bytes ? Uint8Array.of(WHOLE, ...photo.bytes) : Uint8Array.of(WHOLE));
+function forgetPhoto() { photo.set(null); moment.reset(); snapAt = snaps = 0; showPhoto(); if (ws?.readyState === 1 && phone.answered) ws.send(JSON.stringify({ type: 'nophoto' })); }
 
 function newLine() {
   const l = new Line((bundle) => {
@@ -53,6 +60,7 @@ function event(e) {
   if (!line || e.t < 0) return;
   if (e.kind === 'face') first('your face is being read'); else if (e.kind === 'breath' && e.steady) first('your breathing is steady enough to show'); else if (e.kind === 'beat') first('your heartbeat is being read');
   line.take(e);
+  if (e.kind === 'face' && wanted()) { const rest = moment.feed(e.t, e.points), now = Date.now(); if (rest && now - snapAt > 2500 && page) { snapAt = now; snaps++; page.send(JSON.stringify({ type: 'snap', rest: [...rest] })); } }
   if (e.kind === 'beat' && heartHidden) return;
   kept.push(e); const oldest = clock() - 62_000;
   if (kept.length > 400 && kept[200].t < oldest) kept = kept.filter((k) => k.t >= oldest || (k.kind === 'status' && k.t >= oldest - 600_000));
@@ -69,7 +77,7 @@ async function start() {
     hint(text) { hint = text; },
     picture(buf, w, h, stride, format) {                // to our own window, at most 24 a second, and never in a queue
       first('the camera picture is arriving', `: ${w} x ${h}, format ${format}${format in [0, 1, 2, 3] ? '' : ', which I can\'t show as video'}`);
-      const now = Date.now(); if (!settings.video || !page || page.waiting() > 1e6 || now - pictureAt < 38) return;
+      const now = Date.now(); if (!(settings.video || wanted()) || !page || page.waiting() > 1e6 || now - pictureAt < 38) return;
       const small = shrink(buf, w, h, stride, format); if (small) { pictureAt = now; page.send(small); }
     },
     error(text, more) { stop(text, more); },
@@ -84,7 +92,7 @@ async function stop(text = '', more = '') {
   if (text) console.log(`${text}\n  ${more}`);
   if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'bye' }));
   const old = ws; ws = null; setTimeout(() => old?.close(), 300); phone = { here: false, answered: false }; relayOk = false;
-  room = secret = them = ''; owed = null; tell(); await c?.stop();
+  room = secret = them = ''; owed = null; forgetPhoto(); tell(); await c?.stop();
 }
 
 function connect() {
@@ -98,18 +106,20 @@ function connect() {
       const b = new Uint8Array(data);
       if (!phone.answered) return; phoneAt = gotAt;
       if (b[0] === ACK && b.length === 4) { line.now = clock(); line.ack(...readAck(b)); }
-      else if (b[0] === FILM || b[0] === FILMED) page?.send(b);
+      else if (b[0] === FILM || b[0] === FILMED || b[0] === PHOTO) page?.send(b);
       else if (b[0] === BUNDLE && b.length >= 3) { owed = (b[1] << 8) | b[2]; owedAt = Date.now(); const copy = b.slice(); copy[0] = THEIRS; page?.send(copy); }
       return;
     }
     if (data === 'pong') return;
     let m; try { m = JSON.parse(data); } catch { return; }
+    if (m.type === 'photo') { photo.heard(m); if (photo.done) first('your photo reached them'); return; }
     if (m.type === 'phone') { phone.here = m.here; if (!m.here) { phone.answered = phone.video = false; line.leave(); } }
     else if (m.type === 'answer') { first('they answered'); const back = phone.incall && phone.me?.session === m.me?.session; phoneAt = gotAt; owed = null;
-      phone = { here: true, answered: true, incall: true, video: false, me: m.me ?? null, since: phone.since ?? Date.now() }; line.now = clock(); line.join(); page?.send(JSON.stringify({ type: 'answered', back })); }
+      phone = { here: true, answered: true, incall: true, video: false, me: m.me ?? null, since: phone.since ?? Date.now() }; line.now = clock(); line.join(); photo.again(); page?.send(JSON.stringify({ type: 'answered', back })); }
     else if (m.type === 'me') { if (phone.incall) phone.me = m; phoneAt = gotAt; }
     else if (m.type === 'rtc' && m.way === 'up') { if (phone.answered) page?.send(JSON.stringify(m)); return; }
     else if (m.type === 'rtc') { if ('seeing' in m) { phone.video = !!m.seeing; if (phone.video) { line.sharing = true; first('your video is reaching them'); } } page?.send(JSON.stringify(m)); if (!('seeing' in m)) return; }
+    else if (m.type === 'nophoto') { page?.send(data); return; }
     else if (m.type === 'hung') { phone = { here: phone.here, answered: false }; line.leave(); page?.send(JSON.stringify({ type: 'hung' })); }
     tell();
   };
@@ -123,7 +133,7 @@ async function keep() {
   const length = now - from; if (length < 10_000) throw new Error('Talk for at least 10 seconds first.');
   const list = [{ kind: 'status', t: 0, present: here }, ...kept.filter((e) => e.t > from).map((e) => ({ ...e, t: e.t - from }))].sort((a, b) => a.t - b.t);
   const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const file = pack({ name: settings.name || 'Someone', look: settings.look, madeUp: PRETEND, madeAt: day, length }, list);
+  const file = pack({ name: settings.name || 'Someone', look: settings.look, madeUp: PRETEND, madeAt: day, length, photo: photo.bytes }, list);
   const r = await fetch(`${base()}/minute`, { method: 'POST', body: file, signal: AbortSignal.timeout(20_000) });
   if (!r.ok) throw new Error('The minute didn\'t save. Check the internet and try again.');
   const { id, key: k } = await r.json();
@@ -142,6 +152,7 @@ function state() {
   return {
     type: 'state', stage, hint, trouble, detail, them, quiet: phone.incall ? Date.now() - phoneAt : 0, practice: PRETEND, hasKey: PRETEND || !!key(), name: settings.name, look: settings.look,
     link: camera ? `${linkBase()}/c/${room}` : '', hosted: !!hosted(), relay: settings.relay, relayOk, relayProblem, phone, muted, heartHidden, video: settings.video && !PRETEND,
+    photo: { on: settings.photo, ready: !!photo.bytes, there: photo.done, tries: snaps },
     waited: camera ? Math.round((Date.now() - startedAt) / 1000) : 0,
     net: line && phone.answered ? { level: line.level, kbps: line.speed, using: line.using, sent: line.sentBytes, late: Math.round(line.backlog()) } : null,
     cap: line && line.cap !== Infinity ? line.cap : null,
@@ -164,6 +175,9 @@ async function order(m) {
   else if (m.do === 'hideHeart') { heartHidden = !!m.on; if (line) { line.sender.heartHidden = heartHidden; line.sender.beats = []; line.sender.hurry = true; } if (heartHidden) kept = kept.filter((e) => e.kind !== 'beat'); }
   else if (m.do === 'video') { settings.video = !!m.on; save(); }
   else if (m.do === 'rtc') { if (!m.message.way && 'picture' in m.message) line.sharing = !!m.message.picture; if (ws?.readyState === 1 && phone.answered) ws.send(JSON.stringify({ ...m.message, type: 'rtc' })); return; }
+  else if (m.do === 'photo') { settings.photo = !!m.on; save(); forgetPhoto(); }
+  else if (m.do === 'retake') forgetPhoto();
+  else if (m.do === 'gotphoto') { if (ws?.readyState === 1 && phone.answered) ws.send(JSON.stringify({ type: 'photo', id: m.id, have: m.have })); return; }
   else if (m.do === 'cap' && line) line.cap = m.kbps === null ? Infinity : Number(m.kbps);
   else if (m.do === 'keep') await keep();
   else if (m.do === 'forget') await forget(m.id);
@@ -172,6 +186,7 @@ async function order(m) {
 
 setInterval(() => {
   if (line && camera) line.tick(clock());
+  if (phone.answered && camera) photo.tick(Date.now(), { level: line.level, video: phone.video && line.cap > 100, late: line.backlog() });
   if (owed !== null && Date.now() - ackAt >= 240 && ws?.readyState === 1) { ws.send(ackFor(owed, Date.now() - owedAt)); owed = null; ackAt = Date.now(); }       // tells the phone what got here
 }, 30);
 setInterval(() => {
@@ -185,7 +200,7 @@ setInterval(() => {
 const server = http.createServer((req, res) => {
   if (![`localhost:${PORT}`, `127.0.0.1:${PORT}`].includes(req.headers.host)) { res.writeHead(403); return res.end(); }
   const file = files.caller[req.url.split('?')[0].slice(1) || 'index.html'];
-  res.writeHead(file ? 200 : 404, { 'content-type': file?.type ?? 'text/plain', 'cache-control': 'no-store' }); res.end(file?.body);
+  res.writeHead(file ? 200 : 404, { 'content-type': file?.type ?? 'text/plain', 'cache-control': 'no-store' }); res.end(file?.packed ? zlib.brotliDecompressSync(file.body) : file?.body);
 });
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 65536 });
 let closing = null;
@@ -193,10 +208,11 @@ server.on('upgrade', (req, socket, head) => {
   if (![`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`].includes(req.headers.origin)) return socket.destroy();
   sockets.handleUpgrade(req, socket, head, (s) => {
     page?.close(4001); page = { send: (d) => s.readyState === 1 && s.send(d), close: (c) => s.close(c), waiting: () => s.bufferedAmount }; const me = page; clearTimeout(closing);
-    if (session) page.send(JSON.stringify({ type: 'session', session })); if (line) { line.sender.again(line.now); }
+    if (session) page.send(JSON.stringify({ type: 'session', session })); if (line) { line.sender.again(line.now); } showPhoto();
     s.on('message', (data, binary) => {
       if (binary) {                 // your voice: when it started, then the sound
         if (data[0] === FILM || data[0] === FILMED) { if (phone.answered && ws?.readyState === 1 && ws.bufferedAmount < 60_000) ws.send(data); return; }
+        if (data[0] === WHOLE) { if (wanted()) try { const b = new Uint8Array(data.subarray(1)); unpackPhoto(b); photo.set(b); first('your photo for the drawing is taken', `: ${Math.round(b.length / 1024)} KB`); showPhoto(); tell(); } catch { /* the next moment will do */ } return; }
         if (!camera || muted || data.length < 10) return;
         event({ kind: 'voice', t: data.readDoubleLE(1) - t0, piece: new Uint8Array(data.subarray(9)) }); return;
       }

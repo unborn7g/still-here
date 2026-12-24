@@ -5,6 +5,7 @@
 // The light follows the network. Day: the face is getting through. Sunset: only breathing.
 // Night: only a heartbeat. When readings stop, the colour drains and nothing moves.
 import { COUNT, RANGE } from './points.js';
+import { INKS } from './portrait.js';
 
 export const COLOURS = { day: '#ffc02e', dusk: '#f4603c', night: '#1b1440', gone: '#40347f', shirt: '#2a1e68', seam: '#5546a8', ink: '#170f38', cream: '#fff1d6', gold: '#ffc02e', coral: '#ff5a3c' };
 export const SKIN = ['#6f3f2a', '#94552f', '#b97443', '#dba06b', '#f3c9a0'];
@@ -33,6 +34,8 @@ export class Figure {
   chest = 0;                        // 0 = breathed out, 1 = breathed in
   fade = { features: 0, body: 0, heart: 0, big: 0, dim: 0 };
 
+  photo = null;                     // their own picture, once it has arrived. Without one, the plain drawing below stands in
+
   constructor(look = {}) { this.look = { hair: 'short', skin: 1, glasses: false, beard: false, ...look }; }
 
   // seen: what the receiver says is true right now. dt: ms since the last frame, used only for fades.
@@ -42,7 +45,9 @@ export class Figure {
       this.points = seen.face;
       const f = frame(seen.face);
       const pull = this.home ? 1 - Math.exp(-dt / 4000) : 1;
-      this.home ??= { x: f.x, y: f.y, h: f.h, brow: f.brow };
+      if (!this.home) { const from = this.photo ? frame(this.photo.rest) : f, same = this.photo && Math.abs(from.x - f.x) < f.h && Math.abs(from.h / f.h - 1) < .3; this.home = { x: f.x, y: f.y, h: f.h, brow: f.brow, lean: same ? from.lean : f.lean, since: 0 }; }
+      // How they usually hold their head, or how the camera sits, isn't a lean. It's learned in seconds, then very slowly.
+      this.home.since += dt; this.home.lean = mix(this.home.lean, f.lean, 1 - Math.exp(-dt / (this.home.since < 4000 ? 2500 : 20000)));
       this.home.x = mix(this.home.x, f.x, pull); this.home.y = mix(this.home.y, f.y, pull); this.home.h = mix(this.home.h, f.h, pull); this.home.brow = mix(this.home.brow, f.brow, pull);
     }
     if (seen.breath !== null) this.chest += (seen.breath - this.chest) * (1 - Math.exp(-dt / 140));
@@ -67,7 +72,10 @@ export class Figure {
   middle(points) { return frame(points).x; }
 
   // Where the face sits and how tall it is on screen.
-  settled(w, h) { return { S: Math.min(h * .4, w * .56), ox: w * .5, oy: h * mix(.45, .4, ease(1 - this.fade.features)) }; }
+  settled(w, h) {
+    const S = Math.min(h * .4, w * .56), ox = w * .5, oy = h * mix(.45, .4, ease(1 - this.fade.features)); if (!this.photo?.ok) return { S, ox, oy };
+    const tall = Math.min(h * .52, w * .72, Math.max(S, (h - oy) / this.photo.below)); return { S: tall, ox, oy: Math.max(oy, h - tall * this.photo.below) };
+  }
   // While real video is showing, the drawing sits on the real face. When the video goes, it glides to its own place.
   anchor(w, h) {
     const a = this.settled(w, h), b = this.onFace, k = ease(this.glide); if (!b || !k) return a;
@@ -83,6 +91,7 @@ export class Figure {
   // The colours of this moment. The page around the drawing uses them too.
   scene() {
     const { features, big, dim } = this.fade, f = ease(features), n = ease(big), d = ease(dim) * .74;
+    if (this.photo?.ok) { const k = ease(dim), sky = blend(INKS.sky, INKS.gone, k * .8), at = (q) => blend(q, sky, k * .55); return { sky, shirt: blend(INKS.shirt, INKS.gone, k), text: INKS.text, out: (q) => at(q === COLOURS.coral || q === '#8e86b8' ? INKS.light : q) }; }
     const out = (q) => blend(q, COLOURS.night, d), fk = Math.max(f, this.poster ? 1 : 0);
     const sky = blend(blend(blend(COLOURS.dusk, COLOURS.day, fk), COLOURS.night, n), COLOURS.gone, ease(dim) * (1 - n) * .94), shirt = out(blend(COLOURS.shirt, COLOURS.night, n));
     const [r, g, b] = rgb(sky);
@@ -90,9 +99,11 @@ export class Figure {
   }
 
   draw(c, w, h) {
+    if (this.video && this.glide >= 1 && this.under === w * h) return; this.under = this.video && this.glide >= 1 ? w * h : 0;       // real video covers it, so save the battery
     c.clearRect(0, 0, w, h);
     const { features, body } = this.fade, f = ease(features), { shirt, out } = this.scene();
     const { S } = this.anchor(w, h);
+    if (this.photo?.ok && this.printed(c, w, h)) return this.heart(c, w, h, S, out);
     // With no face getting through, everything about the person turns into one silhouette.
     this.tone = (q) => blend(shirt, out(q), f);
     this.skin = SKIN[this.look.skin] ?? SKIN[1];
@@ -128,13 +139,25 @@ export class Figure {
     c.restore();
   }
 
+  // Their own picture, moved by the readings. Where they usually sit becomes where they sat when it was taken.
+  printed(c, w, h) {
+    const { photo } = this, a = this.anchor(w, h), { sky } = this.scene(), part = (q) => rgb(q).map((v) => v / 255); let live = null;
+    if (this.points && this.home) {
+      const r = frame(photo.rest), k = r.h / this.home.h, turn = r.lean - this.home.lean, cos = Math.cos(turn) * k, sin = Math.sin(turn) * k; live = new Float32Array(COUNT * 2);
+      for (let i = 0; i < COUNT; i++) { const x = this.points[i * 2] - this.home.x, y = this.points[i * 2 + 1] - this.home.y; live[i * 2] = r.x + x * cos - y * sin; live[i * 2 + 1] = r.y + x * sin + y * cos; }
+    }
+    const { features, body, dim } = this.fade, breath = ease(this.chest); this.near = 0;
+    this.spot = [a.ox + a.S * .5, a.oy + a.S * Math.min(1.18, photo.below - .22) - breath * a.S * .055];
+    return photo.draw(c, w, h, live, a, { features: ease(features), body: ease(body), gone: ease(dim), breath, sky: part(sky), light: part(INKS.light) });
+  }
+
   // Turns camera points into screen points, and works out which way the head is facing.
   place(w, h, S) {
     const base = this.home ?? frame(this.points), k = S / base.h, breath = ease(this.chest);
     const near = this.near = ease(1 - this.fade.features);          // face gone: a little more room for the chest
-    const { ox, oy } = this.anchor(w, h);
+    const { ox, oy } = this.anchor(w, h), level = -(this.home?.lean ?? 0) * (1 - ease(this.glide)), lc = Math.cos(level) * k, ls = Math.sin(level) * k;
     const p = [];
-    for (let i = 0; i < COUNT; i++) p.push([ox + (this.points[i * 2] - base.x) * k, oy + (this.points[i * 2 + 1] - base.y) * k]);
+    for (let i = 0; i < COUNT; i++) { const x = this.points[i * 2] - base.x, y = this.points[i * 2 + 1] - base.y; p.push([ox + x * lc - y * ls, oy + x * ls + y * lc]); }
     const part = (name) => p.slice(...RANGE[name]);
     const o = part('outline'), top = o[0], chin = o[9], right = o[4], left = o[14];
     const mid = [(top[0] + chin[0]) / 2, (top[1] + chin[1]) / 2], high = Math.hypot(top[0] - chin[0], top[1] - chin[1]) / 2;
@@ -351,6 +374,7 @@ export class Figure {
       const r = (t - late) / 490; if (r <= 0 || r >= 1) continue;
       path(size * (1.1 + r * .75)); c.globalAlpha = (1 - r) ** 1.5 * .55 * wide * known; this.stroke(c, 1.6, coral);
     }
+    if (this.photo?.ok && k < 1) { const r = size * 1.9; c.globalAlpha = ease(heart) * (1 - k); c.beginPath(); c.arc(x, y, r, 0, TAU); this.fill(c, this.scene().sky); }     // clear of the dots, so a beat is easy to see
     path(size * (1 + push * mix(.3, .13, k)));
     c.globalAlpha = ease(shown) * known; this.fill(c, coral);
     if (known < 1) { c.globalAlpha = ease(shown) * (1 - known); this.stroke(c, 1.5, out('#8e86b8')); }
@@ -361,11 +385,12 @@ export class Figure {
 const ease = (x) => x * x * (3 - 2 * x);
 const UPTURN = .016;                // part of the drawing style, always the same: a mouth at rest shouldn't look sad
 
-function frame(points) {            // middle and height of the face outline
+function frame(points) {            // middle, height and tilt of the face
   const get = (i) => [points[i * 2], points[i * 2 + 1]], top = get(0), chin = get(9), l = get(14), r = get(4);
   const high = (i) => { const q = get(i), dx = top[0] - chin[0], dy = top[1] - chin[1]; return 2 * ((q[0] - chin[0]) * dx + (q[1] - chin[1]) * dy) / (dx * dx + dy * dy || 1) - 1; };
   const [a] = RANGE.browA, [b] = RANGE.browB;
-  return { brow: Math.max(high(a + 2), high(b + 2)), x: (l[0] + r[0]) / 2, y: (top[1] + chin[1]) / 2, h: Math.hypot(top[0] - chin[0], top[1] - chin[1]) };
+  const slope = (i, j) => { const p = get(i), q = get(j); return Math.atan2(q[1] - p[1], q[0] - p[0]); }, lean = (slope(RANGE.outline[0] + 14, RANGE.outline[0] + 4) + slope(RANGE.eyeA[0], RANGE.eyeB[0])) / 2;
+  return { lean, brow: Math.max(high(a + 2), high(b + 2)), x: (l[0] + r[0]) / 2, y: (top[1] + chin[1]) / 2, h: Math.hypot(top[0] - chin[0], top[1] - chin[1]) };
 }
 
 // A plain outline for calls that start on a network too weak to have sent a face yet.

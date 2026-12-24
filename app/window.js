@@ -4,8 +4,12 @@ import { Figure } from '../src/figure.js';
 import { BUNDLE, THEIRS, unbundle } from '../src/line.js';
 import { FILM, FILMED } from '../src/film.js';
 import { SAMPLE, chooser } from '../src/looks.js';
+import { PHOTO, PhotoIn, WHOLE } from '../src/photo.js';
+import { Portrait } from '../src/portrait.js';
 import { Opening, Receiver } from '../src/receiver.js';
 import { WITH_VOICE } from '../src/sender.js';
+import { apart, develop } from '../src/studio.js';
+import { APART, cutOnce } from '../src/tracker.js';
 import { LEAST, MOST, VideoIn, VideoOut, lineUp } from '../src/video.js';
 import { View, ago } from '../src/view.js';
 import { Microphone, Speaker } from '../src/voice.js';
@@ -26,10 +30,27 @@ function connect() {
     if (b[0] === BUNDLE) { for (const p of unbundle(b).packets) seenBy.accept(p, Date.now()); seenBy.takeVoice(Date.now()); }
     else if (b[0] === THEIRS) { for (const p of unbundle(b).packets) try { theirs.accept(p, Date.now()); } catch (err) { console.warn(err); } }
     else if (b[0] === PICTURE) camera(b);
+    else if (b[0] === WHOLE) mine(b.subarray(1));
+    else if (b[0] === PHOTO) { const r = theirPhoto.take(b); if (r.answer) send({ do: 'gotphoto', id: r.answer.id, have: r.answer.have }); if (r.whole) theirsDrawn(r.whole); }
     else if (b[0] === FILM) eyes.take(b); else if (b[0] === FILMED) video?.got(b);
   };
   ws.onclose = ({ code }) => { if (me !== ws) return; video?.close(); eyes.close(); mic?.stop(); mic = null; document.body.classList.remove('incall', 'details'); $('them').hidden = $('bar').hidden = true; for (const id of ['setup', 'starting', 'on', 'keptbox']) $(id).hidden = true; $('bad').hidden = false;
     set('badtext', code === 4001 ? 'Still Here is open in another window.' : 'The black window was closed, so the camera is off.'); set('badmore', code === 4001 ? '' : 'Start it again, then refresh this page.'); };
+}
+
+// The one small picture of each of you that the drawings are made from.
+let me = null, theirPhoto = new PhotoIn(), snapping = false, cut = null;
+async function mine(bytes) { const now = mine.now = {}; me?.end(); figure.photo = me = null; if (!bytes.length) return; try { const p = await Portrait.from(bytes); if (mine.now !== now) return p.end(); figure.photo = me = p; } catch (err) { console.warn('photo', err); } }
+async function theirsDrawn(bytes) { const from = theirPhoto; try { const p = await Portrait.from(bytes); if (from !== theirPhoto) return p.end(); them.figure.photo?.end(); them.figure.photo = p; } catch (err) { console.warn('photo', err); } }
+function theirsPlain() { theirPhoto = new PhotoIn(); them.figure.photo?.end(); them.figure.photo = null; }
+// The laptop says this is a good moment, and where your face was. The picture must agree, or it waits for the next one.
+async function snap(rest) {
+  if (snapping || Date.now() - camAt > 400) return; snapping = true;
+  try {
+    const w = cam.canvas.width, h = cam.canvas.height, still = Object.assign(document.createElement('canvas'), { width: w, height: h }); still.getContext('2d').drawImage(cam.canvas, 0, 0);
+    const got = await cutOnce(await createImageBitmap(still)); cut = got ? apart(got.mesh, rest) : null; if (!got || cut > APART) return console.warn('photo: not the same moment', cut);
+    const bytes = await develop(still, w, h, got, rest), out = new Uint8Array(bytes.length + 1); out[0] = WHOLE; out.set(bytes, 1); post(out);
+  } catch (err) { console.warn('photo', err); } finally { snapping = false; }
 }
 
 // Your camera picture, as Presage hands it over: shown here, and offered to the call as a video track.
@@ -78,8 +99,9 @@ function other(ms, now) {
 }
 
 function heard(m) {
-  if (m.type === 'session') { seenBy = new Receiver(); opening = new Opening(); figure = new Figure(s?.look ?? { hair: 'short' }); }
-  else if (m.type === 'answered') { seenBy = new Receiver(); opening = new Opening(); if (!m.back) { theirs = new Receiver(); begin = new Opening(); them.fresh(); toast(`${s?.them || 'They'} answered`); } openVideo(); }
+  if (m.type === 'session') { seenBy = new Receiver(); opening = new Opening(); figure = new Figure(s?.look ?? { hair: 'short' }); figure.photo = me; }
+  else if (m.type === 'snap') snap(Float32Array.from(m.rest)); else if (m.type === 'nophoto') theirsPlain();
+  else if (m.type === 'answered') { seenBy = new Receiver(); opening = new Opening(); if (!m.back) { theirs = new Receiver(); begin = new Opening(); theirsPlain(); them.fresh(); toast(`${s?.them || 'They'} answered`); } openVideo(); }
   else if (m.type === 'hung') { eyes.close(); toast(`${s?.them || 'They'} left the call`); }
   else if (m.type === 'rtc') (m.way === 'up' ? eyes.hear(m) : video?.hear(m))?.catch((err) => console.warn('video', err));
   else if (m.type === 'crowded') video?.rest();

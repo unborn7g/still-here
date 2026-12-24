@@ -2,6 +2,7 @@
 // so turning the network down here does what a weak network does there.
 import { Figure } from '../src/figure.js';
 import { Link } from '../src/link.js';
+import { Portrait } from '../src/portrait.js';
 import { Receiver } from '../src/receiver.js';
 import { unpack } from '../src/recording.js';
 import { Sender } from '../src/sender.js';
@@ -10,7 +11,7 @@ import { $, cover, ending, pose, set, show, uncover } from './screen.js';
 
 const TOP = 30;                     // kbit/s with the slider all the way up
 const PAUSE = 'M6 4h4v16H6zM14 4h4v16h-4z', PLAY = 'M7 4l13 8-13 8z';
-let recording, figure, sender, link, phone, speaker = null;
+let recording, portrait = null, figure, sender, link, phone, speaker = null;
 let clock = 0, index = 0, playing = false, waiting = false, home = false, kbps = TOP, before = null;
 
 // Slider position to kbit/s. Each quarter or so is one level, so none of them is hard to find.
@@ -28,7 +29,7 @@ function connect() {
   phone = new Receiver();
   link = new Link((bytes, now) => phone.accept(bytes, now));
   sender = new Sender(link.send, link.drop, link.backlog); sender.useVoice(recording.voice);
-  figure = new Figure(recording.look);
+  figure = new Figure(recording.look); figure.photo = portrait;
   speaker?.hush(); clock = index = 0;
 }
 
@@ -88,7 +89,7 @@ const WHAT = 'A call that shows you\'re there when the network can\'t carry vide
 export async function replay(bytes, front = false) {
   if (front) document.body.classList.add('front');
   home = front;
-  recording = unpack(bytes);
+  recording = unpack(bytes); if (recording.photo) portrait = await Portrait.from(recording.photo).catch((err) => { console.warn('photo', err); return null; });
   const day = new Date(`${recording.madeAt}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   $('label').textContent = recording.madeUp ? 'recording, made-up movement' : `recording, ${day}`;
   $('network').addEventListener('input', () => { weaken(); if (!playing && $('ring').hidden && $('end').hidden) play(true); });       // a slider that does nothing looks broken

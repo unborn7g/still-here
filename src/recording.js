@@ -5,13 +5,15 @@ import { Sender } from './sender.js';
 
 const MAGIC = [83, 72, 49];         // "SH1"
 
-export function pack({ name, look, madeUp, madeAt, length }, events) {
+const base64 = (b) => { let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); };
+
+export function pack({ name, look, madeUp, madeAt, length, photo }, events) {
   const parts = [];
   const sender = new Sender((bytes) => parts.push(bytes)), voice = events.some((e) => e.kind === 'voice');
   sender.useVoice(voice);
   for (const e of events) sender.take(e);
   sender.sendVoice();
-  const head = new TextEncoder().encode(JSON.stringify({ name, look, madeUp: !!madeUp, madeAt, length, voice }));
+  const head = new TextEncoder().encode(JSON.stringify({ name, look, madeUp: !!madeUp, madeAt, length, voice, ...(photo ? { photo: base64(photo) } : {}) }));
   const size = 5 + head.length + parts.reduce((n, p) => n + 2 + p.length, 0);
   const out = new Uint8Array(size);
   out.set(MAGIC); out[3] = head.length & 255; out[4] = head.length >> 8; out.set(head, 5);
@@ -40,5 +42,5 @@ export function unpack(bytes) {
       events.push({ kind: 'face', t: p.t - (p.frames.length - 1 - i) * p.step, points, talking: p.talking }));
   }
   events.sort((a, b) => a.t - b.t);
-  return { ...head, events };
+  return { ...head, photo: head.photo ? Uint8Array.from(atob(head.photo), (c) => c.charCodeAt(0)) : null, events };
 }

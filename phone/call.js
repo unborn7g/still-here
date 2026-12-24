@@ -3,6 +3,8 @@ import { Figure } from '../src/figure.js';
 import { ACK, BUNDLE, ackFor, readAck, unbundle } from '../src/line.js';
 import { FILM, FILMED } from '../src/film.js';
 import { chooser } from '../src/looks.js';
+import { PHOTO, PhotoIn } from '../src/photo.js';
+import { Portrait } from '../src/portrait.js';
 import { Opening, Receiver } from '../src/receiver.js';
 import { warm } from '../src/tracker.js';
 import { View } from '../src/view.js';
@@ -11,13 +13,13 @@ import { Speaker } from '../src/voice.js';
 import { Me } from './me.js';
 import { $, cover, ending, pose, set, show, uncover } from './screen.js';
 
-const LOOK = { hair: 'short', skin: 2, glasses: false, beard: false };
+const LOOK = { hair: 'short', skin: 2, glasses: false, beard: false, photo: true };
 const memory = { get: () => { try { return { ...LOOK, ...JSON.parse(localStorage.getItem('still-here-look')) }; } catch { return { ...LOOK }; } }, put: (v) => { try { localStorage.setItem('still-here-look', JSON.stringify(v)); } catch { /* private browsing */ } } };
 const NO = { level: 'waiting', layers: {}, face: null, breath: null, beat: null, heartKnown: false };
 
 export function call(room) {
   let ws = null, hello = null, here = false, answered = false, over = false, tries = 0, gotAt = Date.now(), before = null, me = null, told = '', weakAt = 0;
-  let phone = new Receiver(), opening = new Opening(), figure = new Figure(), speaker = null, warming = null, warmed = false, owed = null, owedAt = 0, ackAt = 0, look = memory.get();
+  let phone = new Receiver(), opening = new Opening(), figure = new Figure(), speaker = null, warming = null, warmed = false, photo = new PhotoIn(), portrait = null, owed = null, owedAt = 0, ackAt = 0, look = memory.get();
   const sound = import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null), mine = new View($('mine'), $('preview'));
   document.body.classList.add('call'); mine.look(look);
   $('label').textContent = 'connecting';
@@ -46,6 +48,7 @@ export function call(room) {
       const bytes = new Uint8Array(data); if (!answered) return;
       if (bytes[0] === ACK) { if (me?.joined && bytes.length === 4) { me.line.now = me.now; me.line.ack(...readAck(bytes)); } return; }
       if (bytes[0] === FILM) return video.take(bytes);
+      if (bytes[0] === PHOTO) { const r = photo.take(bytes); if (r.answer) say(r.answer); if (r.whole) draws(r.whole); return; }
       if (bytes[0] === FILMED) return me?.video?.got(bytes);
       if (bytes[0] !== BUNDLE) return;
       const { seq, packets } = unbundle(bytes);
@@ -58,6 +61,9 @@ export function call(room) {
       setTimeout(connect, Math.min(8000, 500 * 1.7 ** tries++));
     };
   }
+  // Their one small picture has arrived, so from now on the drawing is them.
+  async function draws(bytes) { const from = photo; try { const p = await Portrait.from(bytes); if (from !== photo) return p.end(); portrait?.end(); figure.photo = portrait = p; } catch (err) { console.warn('photo', err); } }
+  function plain() { photo = new PhotoIn(); portrait?.end(); figure.photo = portrait = null; }
   function acknowledge() {
     // On a very weak line the answers themselves would fill it, so they slow down.
     const every = { face: 240, voice: 240, breath: 600 }[me?.line.level ?? 'face'] ?? 1200;
@@ -67,21 +73,22 @@ export function call(room) {
   function answer() { told = JSON.stringify(me.about()); say({ type: 'answer', me: me.about() }); if (here) me.join(); }
   function control(m) {
     if (m.type === 'hello') {
-      if (m.session !== hello?.session) { phone = new Receiver(); opening = new Opening(); figure = new Figure(m.look); }
+      if (m.session !== hello?.session) { phone = new Receiver(); opening = new Opening(); figure = new Figure(m.look); plain(); }
       else if (JSON.stringify(m.look) !== JSON.stringify(hello.look)) figure.look = { ...figure.look, ...m.look };
       hello = m; here = true; set('name', m.name);
       $('label').textContent = m.madeUp ? 'made-up movement' : 'live'; document.title = `${m.name} is calling`;
       if (!answered) $('end').hidden = true;             // they're calling again
       waiting();
     } else if (m.type === 'rtc') { if (answered) (m.way === 'up' ? me.hear(m) : video.hear(m))?.catch((err) => console.warn('video', err)); }
+    else if (m.type === 'photo') me?.photo.heard(m); else if (m.type === 'nophoto') plain();
     else if (m.type === 'caller') { const was = here; here = m.here; if (answered) { if (here && !was) answer(); else if (!here) me.leave(); } waiting(); }
     else if (m.type === 'bye') { if (answered) { hang(); ending('call ended', `${hello?.name ?? 'They'} ended the call.`, ''); } answered = false; hello = null; here = false; waiting(); }
   }
 
-  const hang = () => { answered = false; video.close(); document.body.classList.remove('video', 'incall'); $('looks').hidden = true; me?.end(); me = null; speaker?.hush(); navigator.vibrate?.(0); };
+  const hang = () => { answered = false; plain(); video.close(); document.body.classList.remove('video', 'incall'); $('looks').hidden = true; me?.end(); me = null; speaker?.hush(); navigator.vibrate?.(0); };
   // What you've switched on, told to the other side whenever it changes.
   function changed() {
-    if (!me) return; me.look = look; const now = JSON.stringify(me.about()); if (answered && now !== told) { told = now; say(me.about()); }
+    if (!me) return; me.look = look; mine.figure.photo = me.portrait ?? null; const now = JSON.stringify(me.about()); if (answered && now !== told) { told = now; say(me.about()); }
     const eyes = me.able, mic = me.mic === 'on', cam = me.camera === 'on';
     speaker?.route(mic); $('talk').hidden = $('look').hidden = $('camera').hidden = !eyes; $('mine').hidden = !eyes || me.camera === 'asking';
     $('talk').setAttribute('aria-pressed', !mic); set('talktext', { blocked: 'Mic blocked', none: 'No mic', off: 'Unmute' }[me.mic] ?? 'Mute');
@@ -91,7 +98,7 @@ export function call(room) {
     warming?.abort();
     answered = true; uncover(); document.body.classList.add('incall'); phone = new Receiver(); opening = new Opening(); $('end').hidden = true;
     speaker ??= new Speaker(); speaker.ctx.resume();
-    me = new Me($('preview'), say, changed); me.look = look; me.warmed = warmed; mine.fresh(look); me.open(); answer(); changed();
+    me = new Me($('preview'), say, changed); me.look = look; me.noPhoto = !look.photo; me.warmed = warmed; mine.fresh(look); me.open(); answer(); changed();
     navigator.wakeLock?.request('screen').catch(() => {});
     const s = await sound; if (s && !speaker.decoder) speaker.load(s.OpusDecoder);
   };
