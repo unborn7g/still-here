@@ -1,6 +1,8 @@
 // Plays a kept minute. It goes through the same sender, network and receiver as a call,
 // so turning the network down here does what a weak network does there.
 import { Figure } from '../src/figure.js';
+import { kind, makeVideo } from './film.js';
+import { fromDots } from '../src/portrait.js';
 import { glass } from '../src/glass.js';
 import { Link } from '../src/link.js';
 import { Receiver } from '../src/receiver.js';
@@ -13,7 +15,7 @@ import { $, calm, cover, ending, pose, set, show, uncover } from './screen.js';
 const TOP = 30;                     // kbit/s with the slider all the way up
 const PAUSE = 'M6 4h4v16H6zM14 4h4v16h-4z', PLAY = 'M7 4l13 8-13 8z';
 const WHAT = 'A call that shows you\'re there when the network can\'t carry video.';
-let recording, main, others = [], speaker = null, clock = 0, begin = 0;
+let recording, portrait = null, main, others = [], speaker = null, clock = 0, begin = 0;
 let playing = false, waiting = false, home = false, touring = false, kbps = TOP, before = null;
 
 // One network carrying the minute to one screen.
@@ -22,7 +24,7 @@ class Feed {
   constructor(at) {
     this.link = new Link((bytes, now) => this.phone.accept(bytes, now));
     this.sender = new Sender(this.link.send, this.link.drop, this.link.backlog); this.sender.useVoice(recording.voice);
-    this.figure = new Figure(recording.look); this.figure.calm = calm;
+    this.figure = new Figure(recording.look); this.figure.calm = calm; this.figure.photo = portrait;
     if (at) { this.sender.take({ kind: 'status', t: at, present: true }); while (recording.events[this.index].t < at) this.index++; }
   }
   step(now, speed) {
@@ -126,11 +128,24 @@ function four() {
   }
 }
 
+// Weak, breathing only, heartbeat only, then gone, as a video file.
+let link = '';
+async function save() {
+  const was = playing, stop = new AbortController(), madeOf = recording.madeUp ? 'Made-up movement. Nobody was filmed.' : `${$('label').textContent}. Not live.`; play(false); speaker?.hush();
+  $('film').hidden = false; $('filmget').hidden = true; set('filmclose', 'Cancel'); set('filmtext', 'Getting ready'); $('filmclose').focus(); $('filmclose').onclick = () => { stop.abort(); $('film').hidden = true; if (was) play(true); };
+  try {
+    const sound = recording.voice ? await import(/* @vite-ignore */ new URL('/sound.js', document.baseURI).href).catch(() => null) : null;
+    const file = await makeVideo({ recording, feed: (at) => new Feed(at), view: $('filmview'), label: madeOf, decoder: sound?.OpusDecoder, signal: stop.signal, onLeft: (s) => set('filmtext', `Making your video. ${s} seconds left. Keep this page open.`) });
+    if (link) URL.revokeObjectURL(link); const a = $('filmget'); link = a.href = URL.createObjectURL(file); a.download = file.name; a.hidden = false; a.click(); set('filmtext', `Saved as ${file.name}. Look in your downloads.`); set('filmclose', 'Done');
+    if (location.search.includes('test')) globalThis.stillHereFilm = file;
+  } catch (err) { if (err.name === 'AbortError') return; console.error(err); set('filmtext', err.message); set('filmclose', 'Close'); }
+}
+
 // front: this is the front page, so it also says what Still Here is
 export async function replay(bytes, front = false) {
   if (front) document.body.classList.add('front');
   home = front;
-  recording = unpack(bytes);
+  recording = unpack(bytes); if (recording.dots) try { portrait = fromDots(recording.dots); } catch (err) { console.warn('dots', err); }
   const day = new Date(`${recording.madeAt}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   $('label').textContent = recording.madeUp ? 'Made-up movement. Nobody was filmed.' : `Recording, ${day}`;
   const move = () => { touring = false; weaken(); if (!playing && $('ring').hidden && $('end').hidden) play(true); };       // a slider that does nothing looks broken
@@ -144,13 +159,14 @@ export async function replay(bytes, front = false) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (playing) { play(false); waiting = !recording.voice; } } else if (waiting) play(true);
   });
+  if (!front && kind()) { $('save').hidden = false; $('save').onclick = save; }
   if (front) four();
   connect(); start(); if (!front) set('name', recording.name); requestAnimationFrame(frame);
   if (recording.voice) {            // sound needs a tap first
     const sound = import(/* @vite-ignore */ new URL('/sound.js', document.baseURI).href).catch(() => null);
     pose(recording.look, true);
     if (front) cover({ big: 'Still Here', small: WHAT, button: 'Play', note: `One real minute, recorded on ${day}. It isn't live. Drag the slider to weaken the network.` });
-    else cover({ big: recording.name, small: 'one minute, kept from a call', button: 'Play', note: `This is a recording from ${day}. It isn't live. Video is never kept, only their voice and what the camera read.` });
+    else cover({ big: recording.name, small: 'one minute, kept from a call', button: 'Play', note: `This is a recording from ${day}. It isn't live. Video is never kept, only ${recording.voice ? 'their voice and ' : ''}what the camera read${recording.dots ? ', and the colours of these dots' : ''}.` });
     $('answer').onclick = async () => { uncover(); speaker = new Speaker(); const s = await sound; if (s) await speaker.load(s.OpusDecoder); play(true); };
   } else { picture(0); play(!calm); }          // for people who ask for less motion, it waits for Play
   if (location.search.includes('test')) globalThis.stillHere = { get seen() { return main.phone.look(clock); }, get clock() { return clock; }, get figure() { return main.figure; }, get heard() { return speaker?.heard; }, jump(ms) { while (clock < ms) { if (touring) tour(); step(1000 / 60); } picture(0); }, play };

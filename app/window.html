@@ -96,6 +96,7 @@ body.incall{display:block}
     <h1>Be there when video can't</h1>
     <p>A video call that doesn't drop. When their network gets too weak for your face, a drawing that moves as you do takes over.</p>
     <label class="field">Your name<input id="name" type="text" maxlength="24" autocomplete="off" placeholder="What they call you"></label>
+    <label class="photo" id="videorow"><input type="checkbox" id="usevideo" checked><span><b>Send my video when the network is good</b><span class="dim">Untick it and they only ever see your dots. Your camera picture isn't sent, or shown on this screen.</span></span></label>
     <label class="photo"><input type="checkbox" id="usephoto" checked><span><b>Make the dots look like me</b><span class="dim">One small picture of you is taken when the camera starts and sent to the person you call. It isn't kept after the call.</span></span></label>
     <p class="dim" id="ordraw">If that's off, this drawing is used:</p>
     <div id="hair" role="group" aria-label="Hair"></div>
@@ -124,8 +125,14 @@ body.incall{display:block}
       </ul></section>
     <section id="network" hidden><div class="net"><label for="cap" id="netword"></label><span id="rate"></span></div>
       <input type="range" id="cap" min="0" max="1000" value="1000" aria-label="Pretend their network is weaker"><p class="dim" id="caption">Drag to pretend their network is weaker.</p></section>
-    <div class="row"><button class="quiet" id="keep">Keep the last minute</button><button class="end" id="stop">End call</button></div>
-    <p class="dim">A kept minute holds only your voice and readings. Nothing of theirs is ever kept.</p>
+    <div class="row"><button class="quiet" id="keep" aria-expanded="false">Keep the last minute</button><button class="end" id="stop">End call</button></div>
+    <section id="keepask" role="group" aria-label="What to keep" hidden>
+      <h2>What should it hold?</h2><p class="dim">Your movement, breathing and heartbeat are always in it.</p>
+      <label class="photo"><input type="checkbox" id="keepvoice" checked><span><b>My voice</b></span></label>
+      <label class="photo" id="dotsrow"><input type="checkbox" id="keepdots"><span><b>My dots, so it looks like me</b><span class="dim">Only the coloured dots, never the photo. People who know you could still recognise you.</span></span></label>
+      <div class="row"><button class="end" id="keepyes">Keep it</button><button class="quiet" id="keepno">Cancel</button></div>
+    </section>
+    <p class="dim">Nothing of theirs is ever kept.</p>
   </section>
   <section id="keptbox" hidden><h2>Kept minutes</h2><p class="dim" id="keptnote"></p><ul id="kept"></ul></section>
 </main>

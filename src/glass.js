@@ -1,6 +1,8 @@
 // Clear glass. The colour behind shows through, and light bends where the glass curves down at its edge.
 // Chrome and Edge can really bend what's behind an element. Other browsers, and phones that can't keep up, get the same
 // clear shape with the light on its rim and no bending.
+import { light, onLight } from './pace.js';
+
 const SVG = 'http://www.w3.org/2000/svg', bends = !!globalThis.chrome && CSS.supports('backdrop-filter', 'url(#a)'), known = new Map();
 let defs = null, count = 0;
 
@@ -29,9 +31,9 @@ function lens(w, h, r, rim, power, split) {
   f.append(el('feColorMatrix', { in: 'all', type: 'saturate', values: 1.25 })); defs.append(f); known.set(key, id); return id;
 }
 
-let plain = false; const all = new Set();
+const all = new Set();
 function fit(e) {
-  if (!bends || plain) return e.style.removeProperty('--lens');
+  if (!bends || light) return e.style.removeProperty('--lens');
   const w = e.offsetWidth, h = e.offsetHeight; if (w < 8 || h < 8 || w > 1200) return;
   const r = Math.min(w / 2, h / 2, parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0), rim = Number(e.dataset.rim) || Math.min(26, h * .42);
   e.style.setProperty('--lens', `url(#${lens(w, h, Math.round(r), rim, Number(e.dataset.bend) || Math.round(rim * 2.6), innerWidth > 800)})`);
@@ -55,21 +57,15 @@ export function bar(e) {
   e.addEventListener('pointerup', (ev) => { drop.classList.remove('down'); if (ev.pointerType !== 'mouse') setTimeout(off, 260); }); e.addEventListener('pointerleave', off); e.addEventListener('pointercancel', off);
 }
 
-// Watches how smoothly the screen moves. If bending light makes a phone stutter, it stops bending and stays clear.
-if (bends) {
-  let was = 0, slow = 0, seen = 0; const look = (t) => {
-    if (plain) return; const d = t - was; was = t;
-    if (all.size && d < 400 && !document.hidden) { seen++; if (d > 34) slow++; if (seen >= 90) { if (slow > 34) { plain = true; document.documentElement.classList.add('plain'); for (const e of all) fit(e); return; } seen = slow = 0; } }
-    requestAnimationFrame(look);
-  }; requestAnimationFrame(look);
-}
+// A device that can't keep up gets clear glass without the bending. See pace.js.
+if (globalThis.document) onLight(() => { document.documentElement.classList.add('plain'); for (const e of all) fit(e); });
 
 const SPRING = 'linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1.004 83.8%,1)';
 export const CSS_TEXT = `
 :root{--spring:${SPRING}}
 .glass{position:relative;background:linear-gradient(160deg,#ffffff2e,#ffffff0d 45%,#ffffff1a),var(--tint,#0b103038);-webkit-backdrop-filter:var(--lens,saturate(1.3) brightness(1.08));backdrop-filter:var(--lens,saturate(1.3) brightness(1.08));
 box-shadow:inset 0 0 0 .5px #ffffff40,inset 1.5px 1.5px 1px -1px #ffffffd9,inset -1.5px -1.5px 1px -1px #ffffff8c,inset 0 8px 14px -10px #ffffff80,inset 0 -8px 14px -10px #ffffff40,0 10px 30px -12px #060a2099;transition:transform .7s var(--spring),background-color .25s}
-.plain .glass{--tint:#0b10305c}
+.plain .glass{--tint:#0b103073;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:inset 0 0 0 1px #ffffff59,inset 0 1px 0 #ffffff66}
 .glass.down{transform:translate(var(--tx,0),var(--ty,0)) scale(1.07);transition:transform .16s ease-out}
 .drop{position:absolute;left:0;top:6px;bottom:6px;border-radius:99px;background:#ffffff26;box-shadow:inset 1px 1px 1px -.5px #ffffffb3,inset -1px -1px 1px -.5px #ffffff66;opacity:0;transition:translate .5s var(--spring),width .4s var(--spring),scale .5s var(--spring),opacity .25s;pointer-events:none}
 .drop.on{opacity:1}.drop.down{scale:1.12 1.18;transition-duration:.18s,.18s,.12s,.1s}

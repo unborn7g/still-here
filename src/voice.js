@@ -54,8 +54,9 @@ export class Microphone {
 // Plays Opus pieces at the moment they're due. A gap in the sound stays a gap: nothing is filled in.
 export class Speaker {
   end = 0; next = null; playing = new Set();
-  constructor() {                   // make one inside a tap, or phones stay silent
-    this.ctx = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)();
+  // out: somewhere else for the sound to go, such as a video being made
+  constructor(ctx = null, out = null) {         // make one inside a tap, or phones stay silent
+    this.ctx = ctx ?? new (globalThis.AudioContext ?? globalThis.webkitAudioContext)(); this.out = out ?? this.ctx.destination;
     this.route(false);
     this.ctx.resume();
   }
@@ -74,7 +75,7 @@ export class Speaker {
       this.next = at + VOICE_STEP;
       if (when < now - .02) { if (when < now - .3) return; when = now; }
       const buffer = this.ctx.createBuffer(1, samplesDecoded, 48000); buffer.copyToChannel(channelData[0].subarray(0, samplesDecoded), 0);
-      const src = this.ctx.createBufferSource(); src.buffer = buffer; src.connect(this.ctx.destination); src.start(when);
+      const src = this.ctx.createBufferSource(); src.buffer = buffer; src.connect(this.out); src.start(when);
       this.playing.add(src); src.onended = () => this.playing.delete(src);
       this.end = when + samplesDecoded / 48000; this.heard = (this.heard ?? 0) + 1;
     });

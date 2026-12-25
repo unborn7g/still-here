@@ -55,8 +55,37 @@ export async function read(bytes) {
   const c = canvas(WIDE * 2, HIGH).getContext('2d', { willReadFrequently: true }); c.drawImage(image, 0, 0); image.close(); return new Portrait(c.getImageData(0, 0, WIDE * 2, HIGH).data, ref);
 }
 
+// ---- Dots for a kept minute.
+// The picture itself is never saved. What's saved is a list of dots: is there one here, and what colour, out of 4096 colours.
+// They're spaced ACROSS to a face's height, further apart than the picture's own pixels, and everything between them is thrown away.
+export const ACROSS = 44;
+const PITCH = FACE / ACROSS, TURN = Math.PI * (3 - Math.sqrt(5)), CX = WIDE / 2, CY = UP + 60, SEEDS = Math.ceil((Math.hypot(CX, CY) / (PITCH * .56)) ** 2);
+const seed = (i) => { const r = PITCH * .56 * Math.sqrt(i); return [CX + r * Math.cos(i * TURN), CY + r * Math.sin(i * TURN)]; };
+export function toDots(portrait) {
+  const { px } = portrait.sizes[0], there = new Uint8Array(Math.ceil(SEEDS / 8)), colours = []; let half = null;
+  const put = (v) => { if (half === null) half = v; else { colours.push(half << 4 | v); half = null; } };
+  for (let i = 0; i < SEEDS; i++) {
+    const [x, y] = seed(i); if (x < 0 || y < 0 || x >= WIDE || y >= HIGH) continue; const at = ((y | 0) * WIDE + (x | 0)) * 4, a = px[at + 3]; if (a < .5) continue;
+    there[i >> 3] |= 1 << (i & 7); for (let q = 0; q < 3; q++) put(Math.max(0, Math.min(15, Math.round(px[at + q] / a / 17))));
+  }
+  if (half !== null) colours.push(half << 4);
+  const out = new Uint8Array(2 + COUNT * 4 + there.length + colours.length), view = new DataView(out.buffer); out[0] = 1; out[1] = ACROSS;
+  for (let i = 0; i < COUNT * 2; i++) view.setUint16(2 + i * 2, Math.max(0, Math.min(65535, portrait.ref[i] * 64)), true); out.set(there, 2 + COUNT * 4); out.set(colours, 2 + COUNT * 4 + there.length); return out;
+}
+export function fromDots(bytes) {
+  const mask = 2 + COUNT * 4, from = mask + Math.ceil(SEEDS / 8); if (bytes[0] !== 1 || bytes[1] !== ACROSS || bytes.length < from) throw new Error('not dots');
+  const view = new DataView(bytes.buffer, bytes.byteOffset), ref = new Float32Array(COUNT * 2), d = new Uint8ClampedArray(WIDE * 2 * HIGH * 4), near = new Float32Array(WIDE * HIGH).fill(Infinity), R = PITCH * .95; for (let i = 0; i < COUNT * 2; i++) ref[i] = view.getUint16(2 + i * 2, true) / 64;
+  let n = 0; const next = () => { const b = bytes[from + (n >> 1)] ?? 0; return (n++ & 1 ? b & 15 : b >> 4) * 17; };
+  for (let i = 0; i < SEEDS; i++) {           // each point of the screen takes the colour of the dot nearest to it
+    if (!(bytes[mask + (i >> 3)] >> (i & 7) & 1)) continue; const [x, y] = seed(i), c = [next(), next(), next()];
+    for (let Y = Math.max(0, Math.ceil(y - R - .5)); Y <= Math.min(HIGH - 1, y + R - .5); Y++) for (let X = Math.max(0, Math.ceil(x - R - .5)); X <= Math.min(WIDE - 1, x + R - .5); X++) { const D = (X + .5 - x) ** 2 + (Y + .5 - y) ** 2, at = Y * WIDE + X; if (D > R * R || D >= near[at]) continue; near[at] = D; const s = (Y * WIDE * 2 + X) * 4; for (let q = 0; q < 3; q++) { d[s + q] = c[q]; d[s + WIDE * 4 + q] = 255; } }
+  }
+  const p = new Portrait(d, ref); p.across = ACROSS; return p;
+}
+
 let made = 0;
 export class Portrait {
+  across = 66;                      // how many dots tall the face is drawn
   id = ++made; out = new Float32Array(4); field = new Float32Array(0);
   constructor(d, ref) {
     this.ref = ref; this.f = middle(ref); let w = WIDE, h = HIGH, px = new Float32Array(w * h * 4);

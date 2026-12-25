@@ -1,6 +1,7 @@
 // One person on the screen: their drawing, their real video laid over it, and a few words.
 // It sizes itself to whatever box it's in, so the same code fills a laptop screen or a small corner.
 import { Figure } from './figure.js';
+import { light } from './pace.js';
 import { lineUp } from './video.js';
 import { say as write } from './words.js';
 
@@ -15,7 +16,7 @@ export class View {
   // seen: what the receiver says is true. real: real video is showing. say: { over, big, small }
   // outline: there's no face to show, so draw a still shape of them and nothing that moves
   draw(seen, ms, { real = false, say = null, sharp = 2, outline = false } = {}) {
-    const c = this.canvas, d = Math.min(sharp, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
+    const c = this.canvas, d = Math.min(light ? 1 : sharp, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
     if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); this.figure.drawn = ''; if (this.shape) this.shape.drawn = ''; }
     const x = c.getContext('2d'), blank = !real && (outline || (!this.figure.home && ['waiting', 'away', 'silent'].includes(seen.level))); x.setTransform(d, 0, 0, d, 0, 0);
     if (blank) { this.shape ??= new Figure(); this.shape.look = this.figure.look; this.shape.pose(false); } else { this.figure.video = real; this.figure.update(seen, ms); }

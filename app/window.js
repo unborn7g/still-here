@@ -4,9 +4,12 @@ import { Figure } from '../src/figure.js';
 import { BUNDLE, THEIRS, unbundle } from '../src/line.js';
 import { FILM, FILMED } from '../src/film.js';
 import { bar, dress, glass } from '../src/glass.js';
+import { fewer } from '../src/figure.js';
+import { light, onLight } from '../src/pace.js';
+import { Ring } from '../src/ring.js';
 import { SAMPLE, chooser } from '../src/looks.js';
 import { Pop } from '../src/pop.js';
-import { PHOTO, Snapper, read } from '../src/portrait.js';
+import { PHOTO, Snapper, read, toDots } from '../src/portrait.js';
 import { Opening, Receiver } from '../src/receiver.js';
 import { WITH_VOICE } from '../src/sender.js';
 import { LEAST, MOST, VideoIn, VideoOut, lineUp } from '../src/video.js';
@@ -24,9 +27,12 @@ dress(); bar($('bar')); glass($('barmore'), document.querySelector('main'));
 const pop = new Pop({ frame: $('pop'), them: $('them'), me: $('picture'), size: () => (innerWidth >= 1100 ? [276, 210] : [212, 162]), room: () => ({ side: 24, top: 24, bottom: 24, right: document.body.classList.contains('details') ? 480 : 0 }),
   onSwap: (on) => { $('pop').setAttribute('aria-label', `${on ? s?.them || 'Them' : 'Your camera'}. Tap to swap the two views, or use the arrow keys to move it`); figure.drawn = them.figure.drawn = ''; } });
 // One small picture of you, taken and cut out here, so the dots look like you. Sent once per call.
-let snap = null, photoSent = false, theirPhoto = null, photoAt = 0;
+let snap = null, photoSent = false, sure = 0; const ring = new Ring('caller'); onLight(() => { fewer(true); figure.drawn = them.figure.drawn = ''; });
+// With your video off, camera pictures land here, off the page, only until the small picture is taken. Then this is wiped and they stop coming.
+const shade = document.createElement('canvas'), dim = shade.getContext('2d', { alpha: false, willReadFrequently: true }); const wipe = (c) => { c.width = c.height = 1; };
+let theirPhoto = null, photoAt = 0;
 function picture(points, now) {
-  if (!s || s.practice || s.photo === false || s.stage !== 'on') { figure.photo = null; return; } if (!snap) { snap = new Snapper(() => $('cam'), () => fetch('cutout.bin').then((r) => r.arrayBuffer())); snap.done = () => { figure.drawn = ''; }; }
+  if (!s || s.practice || s.photo === false || s.stage !== 'on') { figure.photo = null; return; } if (!snap) { snap = new Snapper(() => (s.video ? $('cam') : shade), () => fetch('cutout.bin').then((r) => r.arrayBuffer())); snap.done = () => { figure.drawn = ''; wipe(shade); send({ do: 'snapped', on: true }); }; send({ do: 'snapped', on: false }); }
   if (points && now - camAt < 200 && now - photoAt > 90) { photoAt = now; snap.offer(points); } figure.photo = snap.portrait;
   if (snap.bytes && s.phone.answered && !photoSent && s.net?.level === 'face' && s.net.late < 300) { photoSent = true; post(snap.bytes); }
 }
@@ -44,7 +50,7 @@ function connect() {
     else if (b[0] === PHOTO) read(b).then((p) => { if (s?.phone.me?.photo !== false) theirPhoto = p; }, (err) => console.warn('picture', err));
     else if (b[0] === FILM) eyes.take(b); else if (b[0] === FILMED) video?.got(b);
   };
-  ws.onclose = ({ code }) => { if (me !== ws) return; video?.close(); eyes.close(); mic?.stop(); mic = null; document.body.classList.remove('incall', 'details'); pop.show(false); $('them').hidden = $('bar').hidden = $('callhead').hidden = true; for (const id of ['setup', 'starting', 'on', 'keptbox']) $(id).hidden = true; $('bad').hidden = false;
+  ws.onclose = ({ code }) => { if (me !== ws) return; ring.stop(); video?.close(); eyes.close(); mic?.stop(); mic = null; document.body.classList.remove('incall', 'details'); pop.show(false); $('them').hidden = $('bar').hidden = $('callhead').hidden = true; for (const id of ['setup', 'starting', 'on', 'keptbox']) $(id).hidden = true; $('bad').hidden = false;
     set('badtext', code === 4001 ? 'Still Here is open in another window.' : 'The black window was closed, so the camera is off.'); set('badmore', code === 4001 ? '' : 'Start it again, then refresh this page.'); };
 }
 
@@ -54,6 +60,7 @@ const cam = $('cam').getContext('2d', { alpha: false });
 function camera(b) {
   const d = new DataView(b.buffer, b.byteOffset), w = d.getUint16(2, true), h = d.getUint16(4, true);
   const frame = new VideoFrame(b.subarray(HEAD), { format: 'I420', codedWidth: w, codedHeight: h, timestamp: Math.round(performance.now() * 1000) });
+  if (!s?.video) { if (snap && !snap.bytes) { if (shade.width !== w || shade.height !== h) { shade.width = w; shade.height = h; } dim.drawImage(frame, 0, 0); camAt = Date.now(); } return frame.close(); }
   if (cam.canvas.width !== w || cam.canvas.height !== h) { cam.canvas.width = w; cam.canvas.height = h; }
   cam.drawImage(frame, 0, 0); camAt = Date.now();
   if (writer && writer.desiredSize > 0) writer.write(frame).catch(() => {}); else frame.close();
@@ -74,7 +81,7 @@ let softAt = 0, spoken = '';
 function other(ms, now) {
   const p = s.phone, me = p.me ?? {}, name = s.them || 'They', seen = begin.ease(theirs.look(now), now), real = eyes.look() && me.camera === 'on', quiet = s.quiet > 6000;
   for (const h of theirs.takeVoice(now)) speaker?.play(h);
-  let say = null, line = real ? '' : 'Their network can\'t carry video';
+  const off = me.video === false; let say = null, line = real ? '' : off ? 'Their video is off, so you see their dots' : 'Their network can\'t carry video';
   const away = (over, t, small) => ({ over, big: ago(t), small });
   if (!p.answered || quiet) { say = away(`Last heard from ${s.them || 'them'}`, s.quiet, 'Nothing is getting through.'); line = 'Trying to reach them'; }
   else if (me.camera === 'asking') { say = { big: 'They answered', small: 'Waiting for them to allow the camera.' }; line = ''; }
@@ -82,15 +89,15 @@ function other(ms, now) {
   else if (seen.level === 'away' && me.tracker === 'ready') { const v = seen.layers.voice; say = away(`Last saw ${s.them || 'them'}`, seen.seenAgo ?? 0, v ? 'You can still hear them.' : 'Their camera can\'t see them.'); line = ''; }
   else if (seen.level === 'silent' && me.tracker === 'ready') { say = away(`Last heard from ${s.them || 'them'}`, seen.heardAgo, 'Nothing is getting through.'); line = 'Trying to reach them'; }
   else if (seen.held) line = 'Their network just dropped';
-  else if (seen.level === 'face') line = 'Their network is weak, so this is a drawing that moves as they do';
+  else if (seen.level === 'face') line = off ? 'Their video is off, so you see their dots' : 'Their network is weak, so this is a drawing that moves as they do';
   else if (seen.level === 'pulse' && theirs.seenT !== undefined) { say = { big: HERE, small: `${name === 'They' ? 'They\'re' : `${name} is`} there. The network is too weak for a picture.` }; line = ''; }
   else { say = { big: Date.now() - (p.since ?? 0) < 6000 ? 'One moment' : 'Connected', small: seen.layers.voice ? 'You can hear them. Their picture isn\'t through yet.' : 'Their picture isn\'t through yet.' }; line = ''; }
   if (real) say = null;
   const change = real ? 'video' : `${seen.level}${line}${say?.over ?? say?.big ?? ''}`;           // for screen readers: said once per change, not every second
   if (change !== spoken) { spoken = change; set('spoken', real ? `You can see ${s.them || 'them'} on video.` : [say?.over, say?.big, say?.small, line].filter(Boolean).join('. ')); }
   const still = !p.answered || quiet ? { ...seen, level: 'silent', face: null, breath: null, beat: null, heartKnown: false } : seen;
-  them.figure.photo = me.photo === false ? null : theirPhoto; const small = pop.swapped; them.seat = small ? null : SEAT; them.floor = small ? [.9, 1.2] : [.8, .96]; const secs = Math.floor((now - (p.since ?? now)) / 1000), time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  if (small) set('popword', real ? '' : say?.over ? `${say.over.split(' ').slice(0, 2).join(' ')} ${say.big}` : line ? 'Their network is weak' : say?.small ?? '');
+  them.figure.photo = me.photo === false ? null : theirPhoto; const small = pop.swapped, over = document.body.classList.contains('details') ? 262 / innerWidth : 0; if (shift !== over) { shift = Math.abs(over - shift) < .002 || matchMedia('(prefers-reduced-motion:reduce)').matches ? over : shift + (over - shift) * .16; them.figure.drawn = ''; } them.seat = small ? null : SEAT; them.floor = small ? [.9, 1.2] : [.8, .96]; const secs = Math.floor((now - (p.since ?? now)) / 1000), time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  if (small) set('popword', real ? '' : say?.over ? `${say.over.split(' ').slice(0, 2).join(' ')} ${say.big}` : line ? (off ? 'Their video is off' : 'Their network is weak') : say?.small ?? '');
   them.draw(still, ms, { real, say, outline: me.camera !== 'on' }); set('themname', small ? 'You' : s.them || 'On the call'); set('themline', small ? `What ${s.them || 'they'} see${s.them ? 's' : ''}` : real || !line ? time : `${time} · ${line}`);
   if (real && now - softAt > 160) { softAt = now; soft.drawImage($('themv'), 0, 0, 32, 24); }
 }
@@ -117,7 +124,7 @@ $('start').onclick = async () => {
   if (!$('name').value.trim()) { $('name').focus(); return toast('Add your name first'); }
   $('start').disabled = true;
   send({ do: 'setup', name: $('name').value, ...($('key').value.trim() ? { key: $('key').value } : {}) }); $('key').value = '';
-  speaker ??= new Speaker(); if (!speaker.decoder) speaker.load(OpusDecoder);
+  speaker ??= new Speaker(); ring.wake(); if (!speaker.decoder) speaker.load(OpusDecoder);
   if (!mic) {
     const m = new Microphone((at, piece) => { if (ws?.readyState !== 1) return; const out = new Uint8Array(9 + piece.length); new DataView(out.buffer).setFloat64(1, at, true); out.set(piece, 9); ws.send(out); });
     try { await m.start(); mic = m; micTrouble = ''; } catch (err) { micTrouble = err.name === 'NotAllowedError' ? 'Microphone blocked' : 'No microphone'; }
@@ -127,12 +134,20 @@ $('start').onclick = async () => {
 $('barmore').onclick = () => { const on = document.body.classList.toggle('details'); $('barmore').setAttribute('aria-pressed', on); pop.settle(); };
 $('usephoto').onchange = () => { photoSent = false; send({ do: 'setup', photo: $('usephoto').checked }); };
 $('barmic').onclick = () => $('mute').click(); $('barcam').onclick = () => $('videobutton').click();
-$('barend').onclick = $('stop').onclick = $('cancel').onclick = () => { eyes.close(); mic?.stop(); mic = null; speaker?.hush(); send({ do: 'stop' }); };
+$('barend').onclick = $('stop').onclick = $('cancel').onclick = () => { ring.stop(); eyes.close(); mic?.stop(); mic = null; speaker?.hush(); send({ do: 'stop' }); };
 $('copy').onclick = () => copy(s.link);
 $('whatsapp').onclick = () => open(`https://wa.me/?text=${encodeURIComponent(`I'm calling you. Open this: ${s.link}`)}`, '_blank', 'noopener');
-$('videobutton').onclick = () => send({ do: 'video', on: !s.video });
+// Showing your face in a call takes a second tap.
+$('videobutton').onclick = () => { if (!s.video && s.phone.incall && Date.now() > sure) { sure = Date.now() + 3500; return toast('Press again to send your video'); } sure = 0; if (s.video) setTimeout(() => { if (!s.video) wipe($('cam')); }, 900); send({ do: 'video', on: !s.video }); };
+$('usevideo').onchange = () => { if (!$('usevideo').checked) wipe($('cam')); send({ do: 'video', on: $('usevideo').checked }); };
 $('mute').onclick = () => send({ do: 'mute', on: !s.muted }); $('heart').onclick = () => send({ do: 'hideHeart', on: !s.heartHidden });
-$('keep').onclick = () => { $('keep').disabled = true; asked = s.lastKept ?? 'none'; send({ do: 'keep' }); };
+// Nothing is kept until you've said what goes in. The dots are off until you tick them.
+const askKeep = (on) => { $('keepask').hidden = !on; $('keep').setAttribute('aria-expanded', on); if (on) { $('keepdots').checked = false; $('keepvoice').checked = true; $('dotsrow').hidden = !snap?.portrait || s.practice; $('keepask').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } };
+$('keep').onclick = () => askKeep($('keepask').hidden); $('keepno').onclick = () => askKeep(false);
+$('keepyes').onclick = () => {
+  const dots = $('keepdots').checked && !$('dotsrow').hidden && snap?.portrait ? btoa(String.fromCharCode(...toDots(snap.portrait))) : null;
+  askKeep(false); $('keep').disabled = true; asked = s.lastKept ?? 'none'; send({ do: 'keep', voice: $('keepvoice').checked, dots });
+};
 const STOPS = [[0, WITH_VOICE.pulse], [.19, WITH_VOICE.breath * .98], [.2, WITH_VOICE.breath], [.39, WITH_VOICE.voice * .98], [.4, WITH_VOICE.voice], [.59, WITH_VOICE.face * .98], [.6, WITH_VOICE.face], [.79, 30], [.8, LEAST], [.99, MOST]];
 $('cap').oninput = () => {
   const x = $('cap').value / 1000; $('cap').style.setProperty('--at', `${x * 100}%`); let kbps = null;
@@ -144,7 +159,9 @@ const named = (id, text) => { $(id).setAttribute('aria-label', text); $(id).titl
 function paint(old) {
   if (video) { video.wanted = s.video; video.cap = s.cap ?? Infinity; video.line = (s.net?.late ?? 0) > 1000 ? 'busy' : s.net?.level ?? 'none'; if (s.stage !== 'on' || (!s.phone.answered && (video.pc || video.parked))) video.close(); else if (s.video && s.phone.answered && !video.pc && !video.parked) openVideo(); else video.apply(); }
   else if (s.stage === 'on' && s.phone.answered && s.video) openVideo();
-  const incall = s.stage === 'on' && !!s.phone.incall; document.body.classList.toggle('incall', incall); $('them').hidden = $('bar').hidden = $('callhead').hidden = !incall; pop.show(incall); $('usephoto').checked = s.photo !== false; $('s-photo').hidden = s.practice || s.photo === false;
+  const incall = s.stage === 'on' && !!s.phone.incall; document.body.classList.toggle('incall', incall); $('them').hidden = $('bar').hidden = $('callhead').hidden = !incall; pop.show(incall); $('usephoto').checked = s.photo !== false; $('usevideo').checked = !!s.video; $('videorow').hidden = !!s.practice;
+  // It rings from the moment they open your link until they answer, or either of you gives up.
+  if (s.stage === 'on' && s.relayOk && s.phone.here && !s.phone.answered && !s.phone.incall) ring.start(); else ring.stop(); if (s.stage !== 'on' && !$('keepask').hidden) askKeep(false); $('s-photo').hidden = s.practice || s.photo === false;
   if (incall) {
     if (s.phone.me?.look) them.look(s.phone.me.look);
     $('barmic').hidden = !!micTrouble; $('barmic').setAttribute('aria-pressed', s.muted); named('barmic', s.muted ? 'Unmute' : 'Mute');
@@ -185,7 +202,7 @@ function paint(old) {
 let lit = '';
 function frame(t) {
   const ms = Math.min(100, t - (before ?? t)); before = t;
-  const canvas = $('canvas'), d = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  const canvas = $('canvas'), d = light ? 1 : devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); figure.drawn = ''; }
   const c = canvas.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0);
   if (s) {
@@ -223,7 +240,8 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 let shownFigure = null; const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const SEAT = (w, h) => ({ S: Math.min(h * .385, w * .3), ox: w * .5, oy: h * .41 });
+// With the details open, they move over so the panel and the pop-up never cover their face.
+let shift = 0; const SEAT = (w, h) => ({ S: Math.min(h * .385, w * .3), ox: w * (.5 - shift), oy: h * .41 });
 const SAMPLE_X = new Figure().middle(SAMPLE);
 connect(); requestAnimationFrame(frame);
-if (location.search.includes('test')) globalThis.stillHere = { get late() { return Math.round(theirs.voiceDelay); }, get video() { return video && { sending: video.sending, kbps: Math.round(video.kbps), room: video.room, fps: video.rate, limit: video.limit, high: video.high, state: video.pc?.connectionState, rest: Math.max(0, video.restUntil - Date.now()) }; }, get state() { return s; }, get seen() { return seenBy.look(Date.now()); }, get them() { return { level: theirs.look(Date.now()).level, voice: theirs.look(Date.now()).layers.voice, video: eyes.showing, frames: eyes.times.length, big: $('them').querySelector('.words.on .big')?.textContent ?? '', line: $('themline').textContent }; }, get heard() { return speaker?.heard ?? 0; } };
+if (location.search.includes('test')) globalThis.stillHere = { get late() { return Math.round(theirs.voiceDelay); }, get video() { return video && { sending: video.sending, kbps: Math.round(video.kbps), room: video.room, fps: video.rate, limit: video.limit, high: video.high, state: video.pc?.connectionState, rest: Math.max(0, video.restUntil - Date.now()) }; }, get state() { return s; }, get ring() { return ring; }, get dots() { return snap?.portrait ? toDots(snap.portrait) : null; }, get photo() { return snap?.bytes; }, get shade() { return shade.width; }, get cam() { return $('cam').width; }, get seen() { return seenBy.look(Date.now()); }, get them() { return { level: theirs.look(Date.now()).level, voice: theirs.look(Date.now()).layers.voice, video: eyes.showing, frames: eyes.times.length, big: $('them').querySelector('.words.on .big')?.textContent ?? '', line: $('themline').textContent }; }, get heard() { return speaker?.heard ?? 0; } };

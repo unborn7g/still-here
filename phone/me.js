@@ -13,6 +13,8 @@ const EYES = { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }
 const spare = async () => (await import(/* @vite-ignore */ new URL('/spare.js', document.baseURI).href)).spare();
 
 export class Me {
+  // veil: the camera is only read here, for the dots. Its picture goes to nobody and to no screen, not even this one.
+  veil = false; quiet = false; dark = null; eyes = null;
   t0 = Date.now(); session = newId(); camera = 'off'; mic = 'off'; stream = null; echo = new Receiver(); joined = false; askedAt = 0; weakSince = 0;
   // preview: the small video of yourself. send(bytes or object). changed(): something to show or tell.
   constructor(preview, send, changed) {
@@ -23,12 +25,12 @@ export class Me {
     this.readings = new Readings((e) => { if (e.t >= 0) this.line.take(e); });
     this.tracker = new Tracker(preview, (at, points) => { this.line.sender.rate = this.tracker.rate; if (points) { this.readings.face(at - this.t0, points); if (this.photo) this.snap.offer(points); } else this.readings.say(at - this.t0); }, () => changed());
     // One small picture, taken here and cut out here, so the dots look like you. It's sent once per call, when the line is good.
-    this.snap = new Snapper(() => preview, () => fetch('/face/cutout.bin').then((r) => { if (!r.ok) throw new Error('cutout'); return r.arrayBuffer(); })); this.snap.done = () => changed();
+    this.snap = new Snapper(() => this.eyes, () => fetch('/face/cutout.bin').then((r) => { if (!r.ok) throw new Error('cutout'); return r.arrayBuffer(); })); this.snap.done = () => changed();
     this.timer = setInterval(() => this.tick(), 30);
   }
   get now() { return Date.now() - this.t0; }
   get able() { return !!(globalThis.isSecureContext && navigator.mediaDevices?.getUserMedia); }
-  about() { return { type: 'me', session: this.session, camera: this.camera, mic: this.mic, tracker: this.tracker.state, look: this.look, photo: this.photo }; }
+  about() { return { type: 'me', session: this.session, camera: this.camera, mic: this.mic, tracker: this.tracker.state, look: this.look, photo: this.photo, video: !this.veil }; }
 
   // One question for both, so there's one box to tap. If there's no camera, the voice still goes.
   async open() {
@@ -45,13 +47,16 @@ export class Me {
     this.changed(); this.tick();
   }
   show(track) {
-    this.eye = track; this.preview.srcObject = new MediaStream([track]); this.preview.play().catch(() => {});
+    // With the video off, the picture lies in an element that isn't on the page, where only the face tracker looks at it.
+    this.eye = track; this.dark ??= Object.assign(document.createElement('video'), { muted: true, playsInline: true }); const v = this.eyes = this.tracker.video = this.veil ? this.dark : this.preview, other = this.veil ? this.preview : this.dark;
+    other.srcObject = null; v.srcObject = new MediaStream([track]); v.play().catch(() => {});
     track.onended = () => { if (this.eye === track) { this.shut('blocked'); this.changed(); } };        // a phone call or another app took it
+    if (this.veil) { this.tracker.start(); return; }
     if (this.video) this.video.track = track; else this.video = new VideoOut(track, (m) => { if ('picture' in m) this.line.sharing = m.picture; this.send({ ...m, type: 'rtc', way: 'up' }); }, () => this.preview, (bytes) => { if (this.joined) this.send(bytes); });
     this.video.wanted = true; this.tracker.start(); if (this.joined) this.video.begin().catch((err) => console.warn('video', err));
   }
   shut(why = 'off') {
-    const t = this.eye; this.eye = null; if (t) { t.onended = null; t.stop(); } this.preview.srcObject = null; this.camera = why; this.tracker.stop();
+    const t = this.eye; this.eye = null; if (t) { t.onended = null; t.stop(); } this.preview.srcObject = null; if (this.dark) this.dark.srcObject = null; this.camera = why; this.tracker.stop();
     if (this.video) { this.video.wanted = false; this.video.close(); this.send({ type: 'rtc', way: 'up', picture: false }); } this.line.sharing = false;
   }
   async listen(stream) {
@@ -64,13 +69,15 @@ export class Me {
     this.changed();
   }
   async flipCamera() {
-    if (this.camera === 'on') this.shut();
+    if (this.camera === 'on' && this.eye && this.quiet) {       // between video and dots only
+      this.veil = !this.veil; if (this.veil && this.video) { this.video.wanted = false; this.video.close(); this.send({ type: 'rtc', way: 'up', picture: false }); this.line.sharing = false; } this.show(this.eye);
+    } else if (this.camera === 'on') this.shut();
     else if (this.able) try { const s = await navigator.mediaDevices.getUserMedia({ video: EYES }); this.camera = 'on'; this.show(s.getVideoTracks()[0]); } catch (err) { this.camera = err.name === 'NotAllowedError' ? 'blocked' : 'none'; }
     this.changed();
   }
 
   photo = true; sent = false;
-  join() { this.joined = true; this.sent = false; this.joinedAt = Date.now(); this.line.now = this.now; this.line.join(); if (this.eye) this.video.begin().catch((err) => console.warn('video', err)); }
+  join() { this.joined = true; this.sent = false; this.joinedAt = Date.now(); this.line.now = this.now; this.line.join(); if (this.eye && !this.veil) this.video.begin().catch((err) => console.warn('video', err)); }
   leave() { this.joined = false; this.line.leave(); this.video?.close(); }
   hear(m) { if ('seeing' in m && m.seeing) this.line.sharing = true; return this.video?.hear(m); }
   end() { this.over = true; clearInterval(this.timer); this.leave(); this.video?.end(); this.tracker.stop(); this.tracker.pause(); this.tracker.worker?.terminate(); this.microphone?.stop(); this.shut(); }
@@ -91,7 +98,7 @@ export class Me {
     // A line that has carried proper video for a few seconds is clearly good again, so there's no need to sit out the wait.
     const strong = this.videoAt && now - this.videoAt > 3000 && this.video.sending && this.video.kbps > 350;
     if (this.tracker.state === 'off' && (this.tracker.sorry ?? 0) < 4 && (strong || now - (this.pausedAt ?? 0) > (this.pausedAt ? this.patience : 0))
-      && (this.warmed || (this.videoAt && now - this.videoAt > 2000) || (this.goodAt && now - this.goodAt > 15_000))) this.tracker.load();
+      && (this.warmed || (this.videoAt && now - this.videoAt > 2000) || (this.goodAt && now - this.goodAt > (this.veil ? 3000 : 15_000)))) this.tracker.load();
   }
   // What's really reaching them of you: 'video', 'face', 'voice', 'here' or 'nothing'
   get reaching() {

@@ -75,6 +75,10 @@ input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 3px var(--whi
 #bar{flex:1;height:4px;border-radius:4px;background:var(--glass);overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--white)}
 #clock{color:var(--soft);font-variant-numeric:tabular-nums;font-size:15px}
 
+#save{white-space:nowrap;min-height:40px;padding:0 16px;border-radius:99px;box-shadow:inset 0 0 0 2px #7d95ff;font-size:15px}
+#film{position:fixed;inset:0;z-index:9;background:var(--ink);display:grid;grid-template-rows:minmax(0,1fr) auto auto;justify-items:center;gap:12px;padding:16px 16px calc(18px + env(safe-area-inset-bottom));text-align:center}
+#film canvas{max-width:100%;max-height:100%;border-radius:22px;align-self:center}#film div{display:flex;gap:12px}#film a,#film button{min-height:48px;padding:12px 24px;border-radius:99px;background:var(--white);color:var(--ink);font-weight:600;text-decoration:none}
+
 /* in a call */
 body.call #replay{display:none}body:not(.incall) #live{display:none}
 body.incall #app{height:100%}
@@ -118,6 +122,7 @@ body:not(.incall) #mine{display:none}
 .chip{border-radius:99px;min-height:44px;padding:0 18px;box-shadow:inset 0 0 0 2px #7d95ff}.chip[aria-pressed=true]{background:var(--white);color:var(--ink);box-shadow:none}
 .switch{display:flex;align-items:center;gap:18px;text-align:left}.switch b{font-weight:600;display:block;font-size:19px}.switch small{color:var(--soft);font-size:15px;line-height:1.35;display:block;margin-top:2px}
 .switch i{flex:none;width:58px;height:34px;border-radius:99px;box-shadow:inset 0 0 0 2px #7d95ff;padding:5px;transition:background .25s}.switch i::before{content:"";display:block;width:24px;height:24px;border-radius:50%;background:var(--white);transition:translate .5s var(--spring),background .2s}.switch[aria-checked=true] i{background:#7d95ff}.switch[aria-checked=true] i::before{translate:24px 0;background:var(--ink)}
+#ringvideo{margin-top:16px;max-width:420px}#ringvideo b{font-size:17px}
 .withphoto #ordraw,.withphoto #hair,.withphoto #you{display:none}
 #done{min-height:56px;border-radius:99px;background:var(--white);color:var(--ink);font-size:20px;font-weight:600}
 
@@ -160,8 +165,10 @@ footer{left:auto;box-sizing:content-box;width:clamp(336px,28vw,390px);padding-bo
 #ringsmall{position:absolute;left:var(--side);top:calc(41% + min(8vw,19svh));margin:0;font-size:clamp(20px,2vw,30px);text-align:left}
 #answer{position:absolute;right:calc(var(--side) + 7vw);top:41%;translate:0 -50%;width:min(16vw,34svh);height:min(16vw,34svh);font-size:clamp(20px,2.200vw,34px)}
 #ringlabel{position:absolute;left:var(--side);bottom:40px;margin:0;text-align:left;max-width:24ch;font-size:clamp(16px,1.500vw,21px)}
+#ringvideo{position:absolute;right:var(--side);bottom:36px;margin:0;width:min(25vw,360px)}
 #end h2{font-size:min(12vw,20svh)}
 }
+@media (max-height:560px) and (min-aspect-ratio:1/1){#ring h2{top:27%}#ringsmall{top:calc(27% + min(5vw,13svh))}#ringlabel{font-size:15px;max-width:25vw}#answer{top:34%}#ringvideo{bottom:18px}#ringvideo b{font-size:15px}#ringvideo small{font-size:13px}}
 @media (max-height:560px){.round{width:104px;height:104px;font-size:19px}#ringlabel{bottom:18px}.front #app{min-height:340px}.front.lost #lead{visibility:hidden}#over,body.incall #over{bottom:calc(59% + min(12vw,27svh))}#small,.front #small{bottom:18px}footer{padding-bottom:10px}}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
 </style>
@@ -182,17 +189,19 @@ footer{left:auto;box-sizing:content-box;width:clamp(336px,28vw,390px);padding-bo
       <div class="net"><button id="toggle" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="icon" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><label for="network">Drag to weaken the network</label><span id="speed"></span></div>
       <div id="track"><i></i><i></i><b id="knob" aria-hidden="true"></b><input id="network" type="range" min="0" max="1000" value="1000"></div>
       <div id="zones"><button class="z0" data-to="60">Nothing</button><button class="z1" data-to="330">Heartbeat</button><button class="z2" data-to="600">Breathing</button><button class="z3" data-to="1000">Face</button></div>
-      <div class="play"><div id="bar"><i></i></div><span id="clock">0:00</span></div>
+      <div class="play"><div id="bar"><i></i></div><span id="clock">0:00</span><button id="save" hidden>Save as video</button></div>
     </div>
   </footer>
   <section id="ring" hidden>
     <h2 id="caller"></h2><p id="ringsmall"></p>
     <button class="round" id="answer"></button><p id="ringlabel"></p>
+    <button id="ringvideo" class="switch" role="switch" aria-checked="false" hidden><span><b>Answer with my video off</b><small>They see you as dots. Your camera picture isn't sent or shown.</small></span><i></i></button>
   </section>
   <section id="end" hidden>
     <h2 id="endbig"></h2><p id="endsmall"></p><button class="round" id="again"></button>
   </section>
 </div>
+<section id="film" role="dialog" aria-label="Your video" hidden><canvas id="filmview"></canvas><p id="filmtext" role="status"></p><div><a id="filmget" hidden>Save it again</a><button id="filmclose">Cancel</button></div></section>
 <section id="more">
   <h2>The same moment on four networks</h2>
   <ul id="four"></ul>

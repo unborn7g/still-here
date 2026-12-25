@@ -20,6 +20,9 @@ const rgb = (q) => (q[0] === '#' ? [1, 3, 5].map((i) => parseInt(q.slice(i, i + 
 const blend = (a, b, k) => { const A = rgb(a), B = rgb(b); return `rgb(${A.map((v, i) => Math.round(mix(v, B[i], k))).join()})`; };
 const clear = (q, a) => `rgba(${rgb(q).join()},${a})`;
 
+// A phone that can't keep up gets fewer, slightly bigger dots. Everyone else always gets all of them. See pace.js.
+let thin = false; export const fewer = (on) => { thin = on; };
+
 // Where every dot sits, for a spacing of 1. The first one is the heart.
 let seeds = new Float32Array(0);
 function field(n) {
@@ -125,11 +128,11 @@ export class Figure {
     const t = beat === null || beat === undefined ? null : beat, push = t === null ? 0 : t < 90 ? t / 90 : Math.max(0, 1 - (t - 90) / 330) ** 2;
     const { S } = this.anchor(w, h), ripple = t !== null && t < 720 && !this.calm && d < .4 && k < .5 ? t : null;
     // Nothing new arrived and nothing is fading: the picture is already right.
-    const now = [w, h, this.points?.[0], this.points?.[37], this.points?.[150], this.chest.toFixed(3), f, k, d, body, this.fade.heart, push, ripple, t !== null && t < 1100 && !this.calm ? t : -1, S, this.glide, this.photo?.id ?? JSON.stringify(this.look)].join();
+    const now = [w, h, this.points?.[0], this.points?.[37], this.points?.[150], this.chest.toFixed(3), f, k, d, body, this.fade.heart, push, ripple, t !== null && t < 1100 && !this.calm ? t : -1, S, this.glide, thin, this.photo?.id ?? JSON.stringify(this.look)].join();
     if (now === this.drawn) return; this.drawn = now;
     c.clearRect(0, 0, w, h);
     if (!this.points && body > 0) this.points = NEUTRAL();
-    const fine = Math.max(1.7, S / 66), coarse = this.calm ? 3.4 : mix(3.4, 1, f), pitch = (this.calm && f > 0 ? fine : fine * coarse) * (this.calm ? 1 : 9 ** k);
+    const fine = Math.max(1.7, S / Math.min(this.photo?.across ?? 66, thin ? 44 : 66)), coarse = this.calm ? 3.4 : mix(3.4, 1, f), pitch = (this.calm && f > 0 ? fine : fine * coarse) * (this.calm ? 1 : 9 ** k);
     const shown = ease(body) * (1 - k) ** (this.calm ? 1 : 3);
     if (this.points) { const H = this.place(w, h, S), chest = this.trunk(H); this.spot = [chest.x + S * .27 * chest.wide, Math.min(chest.sy + S * .2, this.photo?.k ? this.photo.floor - S * .16 : Infinity)]; if (shown > 0) this.dots(c, w, h, S, H, { fine, pitch, shown, f, d, ripple }); }
     this.heart(c, w, h, S, { fine, f, k, d, push });

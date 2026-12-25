@@ -1,5 +1,6 @@
 // Draws what the receiver says is true, and puts it into words.
-import { Figure } from '../src/figure.js';
+import { Figure, fewer } from '../src/figure.js';
+import { light, onLight } from '../src/pace.js';
 import { lineUp } from '../src/video.js';
 import { HERE, ago, say } from '../src/words.js';
 export const $ = (id) => document.getElementById(id);
@@ -7,9 +8,10 @@ export const set = (id, text) => { if ($(id).textContent !== text) $(id).textCon
 export const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 const c = $('picture').getContext('2d'), body = document.body.classList;
-let W = 0, H = 0, latest = null, told = '', sharp = innerWidth < 800 ? 2 : 3;
+let W = 0, H = 0, latest = null, told = '';
+const sharp = innerWidth < 800 ? 2 : 3;
 export function size() {
-  const box = { width: $('picture').offsetWidth, height: $('picture').offsetHeight }, d = Math.min(sharp, devicePixelRatio || 1);
+  const box = { width: $('picture').offsetWidth, height: $('picture').offsetHeight }, d = Math.min(light ? 1 : sharp, devicePixelRatio || 1);
   W = box.width; H = box.height;
   $('picture').width = Math.round(W * d); $('picture').height = Math.round(H * d);
   c.setTransform(d, 0, 0, d, 0, 0); if (latest) latest.drawn = '';
@@ -27,15 +29,14 @@ function place(figure) {
 
 // The whole page takes its light from the drawing.
 export let brief = '';               // the same, in a few words, for when they're the small view
-let lit = '', cost = 0, doneAt = 0, drawn = 0;
+let lit = '', cost = 0, doneAt = 0;
+onLight(() => { fewer(true); size(); });
 function paint(figure, now = false) {
   const from = performance.now();
   if (now || figure !== latest || from - doneAt > cost * .8) {            // a slow phone draws less often, so it still answers taps
     if (figure !== latest) figure.drawn = '';
     latest = figure; place(figure); figure.draw(c, W, H);
-    doneAt = performance.now(); const took = doneAt - from; if (took > 1) { cost += (Math.min(90, took) - cost) * .15; drawn++; }
-    // Still too slow after a while: fewer pixels, the same dots.
-    if (drawn > 12 && cost > 18 && Math.min(sharp, devicePixelRatio || 1) > 1) { sharp = Math.max(1, Math.min(sharp, devicePixelRatio) - .5); drawn = 0; size(); figure.draw(c, W, H); }
+    doneAt = performance.now(); const took = doneAt - from; if (took > 1) { cost += (Math.min(90, took) - cost) * .15; }
   }
   const { sky } = figure.scene();
   if (lit === sky) return;
