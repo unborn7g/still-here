@@ -2,7 +2,7 @@
 
 A call that shows you're there when the network can't carry video.
 
-You call from a laptop. The other person taps a link on their phone and you see each other on video. When the network gets too weak for video, the call doesn't freeze or drop. Each of you turns into a living drawing that moves as you do, and when the network recovers, the video comes back.
+You call from a laptop. The other person taps a link on their phone and you see each other on video. When the network gets too weak for video, the call doesn't freeze or drop. Each of you turns into a drawing made from your own face, moving as you do, and when the network recovers, the video comes back.
 
 | Their network | What reaches them |
 |---|---|
@@ -14,13 +14,13 @@ You call from a laptop. The other person taps a link on their phone and you see 
 
 It works the other way too. When their network is weak, you get their voice and a drawing that moves with their face, then the words "still here", then how long ago you last heard from them. Their phone finds the face points itself. You don't get their breathing or heartbeat, because those need Presage, which runs on the laptop.
 
-The light follows the network. It's bright day while your face gets through, sunset when only your breathing does, and night when all that's left is your heartbeat.
+The drawing is printed in dots from one small photo of you, about 12 KB, sent once at the start of the call. You see that photo before anyone else does, and you can take it again or turn it off. After that, only movement is sent when the network can't carry video.
 
-It never fakes you. Every movement in the drawing is a reading that arrived. When readings stop, the drawing stops. You choose the hair, skin tone, glasses and beard yourself; the camera doesn't guess them.
+It never fakes you. Every movement in the drawing is a reading that arrived. When readings stop, the drawing stops and the light goes.
 
 ## For the judges
 
-Open the hosted page and the demo is there, with no sign-up, no key and no camera. Drag the slider to weaken the network. The demo's movement is made up for now, and the page says so.
+Open the hosted page and the demo is there, with no sign-up, no key and no camera. Drag the slider to weaken the network. The person in the demo isn't real for now: the face and the movement were made on a computer, and the page says so.
 
 | Criterion | Where to look |
 |---|---|
@@ -48,8 +48,8 @@ A window opens with a practice call. It uses made-up movement, needs no key, and
 You need a webcam, steady internet on the laptop, and a [Presage](https://physiology.presagetech.com) key.
 
 1. Run `npm start`.
-2. Type your name, paste your key and pick your hair. The key stays on this computer, in `still-here-settings.json`, which is kept out of the repository.
-3. Turn on the camera. Presage can take half a minute to start.
+2. Type your name and paste your key. The key stays on this computer, in `still-here-settings.json`, which is kept out of the repository.
+3. Turn on the camera. Presage can take half a minute to start. When you're still, the app takes the small photo and shows it to you.
 4. Send the link. When they answer, they fill your screen and you move to a small box in the corner. The box shows what is reaching them.
 
 The call uses about 2 Presage credits a minute while the camera is on. It stops by itself after 10 minutes with nobody on it.
@@ -58,14 +58,14 @@ The call uses about 2 Presage credits a minute while the camera is on. It stops 
 
 Without a hosted relay, the link works only on the same Wi-Fi, and the other person can see and hear you but not talk back, because phones allow the camera and microphone only on secure pages.
 
-`wrangler.toml` holds the setup for Cloudflare's free plan. Build with `npm run build`, deploy with `npx wrangler deploy`, and put the address you get in the app, under your name and hair. The Presage key never goes there.
+`wrangler.toml` holds the setup for Cloudflare's free plan. Build with `npm run build`, deploy with `npx wrangler deploy`, and put the address you get in the app, under **Your link works on this Wi-Fi only. Change that**. The Presage key never goes there.
 
 ## How it works
 
 1. Presage reads the webcam on the laptop, at 640x480 and 30 frames a second. It hands this app the readings, and the picture for the video.
 2. `src/readings.js` decides what to believe. A face that never moves is not a person, and a chest line is held back while you talk or shift about.
 3. `src/line.js` watches how fast the phone confirms what it got, and sends only what fits.
-4. The phone draws what arrived. The laptop draws the same packets, so you see what they see.
+4. `src/studio.js` cuts the small photo out of its background, `src/puppet.js` bends it to the face points that arrived, and `src/portrait.js` prints it in dots. The phone draws only what arrived. The laptop draws the same packets, so you see what they see.
 5. `src/video.js` sends real video straight between the two while it fits. If they can't connect directly, `src/film.js` sends a smaller video through the relay. Video shows only while pictures really arrive, and the drawing runs underneath the whole time, so the switch takes about a second.
 6. On the phone, `src/tracker.js` finds the face points with MediaPipe. They travel back through the same steps.
 
@@ -77,7 +77,7 @@ The front page plays one kept minute, with a slider that weakens the network. It
 | `phone/` | The page the other person opens |
 | `relay/` | The hosted relay |
 | `src/` | The drawing, the packets, and the rules for what gets sent and shown |
-| `madeup/` | The made-up movement used for practice |
+| `madeup/` | The made-up movement and the stand-in's photo, used for practice and the demo |
 | `test/` | Checks. Run them with `npm test` |
 
 ## Consent and data
@@ -86,10 +86,11 @@ The front page plays one kept minute, with a slider that weakens the network. It
 - Presage's SDK processes the camera, and contacts Presage's servers during the call. Its optional telemetry is turned off here.
 - The other person's phone asks before using its camera and microphone. The call still works if they say no. Presage never gets their picture: their face points are worked out on their own phone.
 - While the network can carry it, you see each other's camera picture. The video goes straight between the two devices, encrypted. If they can't connect directly, it goes through the relay instead, encrypted on the way there and back but readable by the relay. Nothing stores it. Either of you can turn it off.
+- One small photo of each of you goes to the other person, through the relay, so their screen can draw you. It isn't saved, and it's dropped when the call ends. You can turn yours off, and they'll see a plain drawing instead.
 - To find each other, both devices ask Cloudflare's STUN server for their internet address, and each learns the other's.
 - The other person also gets face points, breathing, heartbeat times and your voice. The laptop shows which of these are being sent. You can hide the heartbeat and mute the voice.
 - The relay passes a call along and doesn't store it.
-- The laptop holds the last minute in memory. The last minute is your voice and readings, never video, and never anything of the other person's. It's saved only if you press **Keep the last minute**. Then anyone with the link can play it, voice included, until you press **Delete**.
+- The laptop holds the last minute in memory. The last minute is your voice, your readings and your small photo, never video, and never anything of the other person's. It's saved only if you press **Keep the last minute**. Then anyone with the link can play it, voice and photo included, until you press **Delete**.
 
 This is not a medical device. Don't use it to judge anyone's health.
 

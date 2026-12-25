@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { build } from 'esbuild';
+import { unpackPhoto } from '../src/photo.js';
 import { pack } from '../src/recording.js';
 import { events, LENGTH } from '../madeup/movement.js';
 
@@ -26,7 +27,8 @@ if (kept) { const html = page('phone/index.html', phone, holding(fs.readFileSync
 else {
   fs.rmSync(at('dist'), { recursive: true, force: true }); fs.mkdirSync(at('dist/site'), { recursive: true });
   // The front page plays phone/demo.still if there is one (npm run demo puts it there). Until then, a made-up minute.
-  const own = at('phone/demo.still'), demo = fs.existsSync(own) ? fs.readFileSync(own) : Buffer.from(pack({ name: 'Tobi', look: { hair: 'short', skin: 1, beard: true }, madeUp: true, madeAt: '2026-12-23', length: LENGTH }, events()));
+  // Its photo is of a stand-in who doesn't exist: a 3D head made with MakeHuman and Blender.
+  const photo = new Uint8Array(fs.readFileSync(at('madeup/stand-in.photo'))), own = at('phone/demo.still'), demo = fs.existsSync(own) ? fs.readFileSync(own) : Buffer.from(pack({ name: 'Tobi', look: { hair: 'short', skin: 1, beard: true }, madeUp: true, madeAt: '2026-12-23', length: LENGTH, photo }, events(LENGTH, unpackPhoto(photo).rest)));
   const made = {
     'index.html': page('phone/index.html', phone), 'sound.js': await web('src/sound.js'), 'demo.still': demo,
   };
@@ -43,7 +45,7 @@ else {
   const type = { task: 'application/octet-stream', tflite: 'application/octet-stream', wasm: 'application/wasm', html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', still: 'application/octet-stream' };
   const tight = (b) => zlib.brotliCompressSync(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_LGWIN]: 24 } });
   const put = (o, packed = false) => `{${Object.entries(o).map(([n, b]) => `${JSON.stringify(n)}:{type:${JSON.stringify(type[n.split('.').pop()])},${packed ? 'packed:true,' : ''}body:Buffer.from(${JSON.stringify((packed ? tight(Buffer.from(b)) : Buffer.from(b)).toString('base64'))},'base64')}`).join(',')}}`;
-  const pages = `export default {phone:${put({ 'index.html': made['index.html'], 'sound.js': made['sound.js'], 'demo.still': demo })},caller:{...${put({ 'index.html': page('app/window.html'), 'window.js': await web('app/window.js') })},...${put(face, true)}}}`;
+  const pages = `export default {standIn:Buffer.from('${Buffer.from(photo).toString('base64')}','base64'),phone:${put({ 'index.html': made['index.html'], 'sound.js': made['sound.js'], 'demo.still': demo })},caller:{...${put({ 'index.html': page('app/window.html'), 'window.js': await web('app/window.js') })},...${put(face, true)}}}`;
   await build({ entryPoints: [at('app/main.js')], bundle: true, platform: 'node', format: 'cjs', target: 'node22', outfile: at('dist/still-here.cjs'), external: ['@smartspectra/*', 'bufferutil', 'utf-8-validate'], logLevel: 'warning',
     plugins: [{ name: 'pages', setup: (b) => { b.onResolve({ filter: /^pages$/ }, () => ({ path: 'pages', namespace: 'pages' })); b.onLoad({ filter: /.*/, namespace: 'pages' }, () => ({ contents: pages, loader: 'js' })); } }] });
   console.log(`dist/still-here.cjs: ${kb(fs.readFileSync(at('dist/still-here.cjs')))}`);

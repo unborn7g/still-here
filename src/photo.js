@@ -54,8 +54,8 @@ export class PhotoIn {
 
 // Finds a good moment for the picture: facing the camera, eyes open, mouth closed, holding still. It asks for less as time goes by.
 export class Moment {
-  last = []; open = 0; since = null;
-  reset() { this.last = []; this.since = null; }
+  last = []; open = 0; since = null; hurry = false;           // hurry: they pressed the button, so be less fussy
+  reset() { this.last = []; this.since = null; this.hurry = false; }
   // Returns the 76 points of that moment, or null if this isn't one.
   feed(t, points) {
     if (this.last.length && t - this.last.at(-1).t > 250) this.last = [];
@@ -64,7 +64,7 @@ export class Moment {
     const o = RANGE.outline[0], tall = D(o, o + 9) || 1, eye = ([a]) => (D(a + 1, a + 7) + D(a + 2, a + 6) + D(a + 3, a + 5)) / 3 / (D(a, a + 4) || 1);
     const eyes = Math.min(eye(RANGE.eyeA), eye(RANGE.eyeB)); this.open = Math.max(this.open * .9995, eyes);
     if (this.last.length < 5 || t - this.last[0].t < 330) return null;
-    const ease = 1 + Math.max(0, Math.min(1.6, (t - this.since - 4000) / 10_000)), n = this.last.length;
+    const ease = this.hurry ? 4 : 1 + Math.max(0, Math.min(2.4, (t - this.since - 4000) / 8000)), n = this.last.length;
     const [mouth] = RANGE.lipsIn, nose = RANGE.nose[0] + 2, turn = Math.abs(D(nose, o + 4) - D(nose, o + 14)) / (D(o + 4, o + 14) || 1);
     if (eyes < this.open * (1 - .22 * ease) || D(mouth + 3, mouth + 9) / tall > .035 * ease || turn > .16 * ease) return null;
     const rest = new Float32Array(COUNT * 2); for (const f of this.last) for (let i = 0; i < rest.length; i++) rest[i] += f.points[i] / n;

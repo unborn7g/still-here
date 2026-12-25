@@ -24,8 +24,8 @@ function paint(figure) {
   s.setProperty('--sky', sky); s.setProperty('--shirt', shirt); s.setProperty('--text', text);
   document.querySelector('meta[name=theme-color]').content = sky;
 }
-// Someone who hasn't been answered yet is only a shape.
-export function pose(look, awake) { const f = new Figure(look); f.pose(awake); size(); paint(f); }
+// Someone who hasn't been answered yet is only a shape. A kept minute opens on the still photo print.
+export function pose(look, awake, photo = null) { const f = new Figure(look); f.photo = photo; f.pose(awake); if (photo) f.points = null; size(); paint(f); }
 
 export const ago = (ms) => {
   const s = Math.max(1, Math.round(ms / 1000));
@@ -35,6 +35,7 @@ export const ago = (ms) => {
 };
 
 export function show(seen, figure, who, ms, hasVoice, video = false) {
+  const panel = $(document.body.classList.contains('call') ? 'live' : 'replay').getBoundingClientRect(); figure.floor = panel.height ? Math.max(0, innerHeight - panel.top) : 0;      // the small heart stays above the buttons
   figure.video = video; figure.update(seen, ms); paint(figure);
   const cam = $('video');
   if (cam.videoWidth) { const m = $('picture').parentElement; lineUp(cam, cam.videoWidth / cam.videoHeight, figure, { x: m.offsetLeft, y: m.offsetTop, w: W, h: H }, { w: innerWidth, h: innerHeight }); }
@@ -43,9 +44,9 @@ export function show(seen, figure, who, ms, hasVoice, video = false) {
   if (video) { /* the real picture speaks for itself */ }
   else if (seen.level === 'away') { const v = seen.layers.voice; over = `${v ? 'Last saw' : 'Last heard from'} ${who}`; big = ago(v ? seen.seenAgo : seen.heardAgo); small = v ? 'You can still hear them.' : 'Their camera can’t see them.'; }
   else if (seen.level === 'silent') { over = `Last heard from ${who}`; big = ago(seen.heardAgo); small = 'Nothing is getting through.'; }
-  else if (seen.level === 'waiting') { big = seen.opening ? 'one moment' : 'waiting'; small = seen.opening ? `${who} is coming through.` : `Nothing has arrived from ${who} yet.`; }
+  else if (seen.level === 'waiting') { big = seen.opening ? 'One moment' : 'Waiting'; small = seen.opening ? `${who} is coming through.` : `Nothing has arrived from ${who} yet.`; }
   else if (seen.held) { small = seen.level === 'pulse' ? `${who}'s next heartbeat is late.` : 'The network just dropped.'; }
-  else if (seen.level === 'pulse') { big = 'still here'; small = seen.heartKnown ? `That's ${who}'s heartbeat.` : 'Their heartbeat isn\'t readable right now.'; }
+  else if (seen.level === 'pulse') { big = 'Still here'; small = seen.heartKnown ? `That's ${who}'s heartbeat.` : 'Their heartbeat isn\'t readable right now.'; }
   else if (seen.level === 'breath') small = seen.breath === null ? 'The network is too weak for a face.' : `${hasVoice && !seen.layers.voice ? 'Too weak for a face or a voice.' : 'Too weak for a face.'} That's ${who} breathing.`;
   const lost = seen.level === 'away' || seen.level === 'silent' || seen.level === 'waiting';
   if (big || small) { set('over', over); set('big', big); set('small', small); }
@@ -60,7 +61,7 @@ export function show(seen, figure, who, ms, hasVoice, video = false) {
 
 export function cover({ big, small = '', button = '', note = '' }) {
   set('caller', big); set('ringsmall', small); set('answer', button); set('ringlabel', note);
-  $('answer').hidden = !button; $('ring').hidden = false; document.body.classList.add('covered');
+  $('answer').hidden = !button; document.body.classList.toggle('quiet', !button); $('ring').hidden = false; document.body.classList.add('covered');
 }
 export const uncover = () => { $('ring').hidden = true; document.body.classList.remove('covered'); };
 export function ending(big, small, button) { set('endbig', big); set('endsmall', small); $('again').textContent = button; $('again').hidden = !button; $('end').hidden = false; if (button) $('again').focus(); }

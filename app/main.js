@@ -41,6 +41,7 @@ let line = null, kept = [], muted = false, heartHidden = false, page = null, las
 const clock = () => Date.now() - t0;
 // One small still picture of you, so their phone can draw you. It's taken once, kept only in memory, and gone when the call ends.
 const photo = new PhotoOut((b) => ws?.readyState === 1 && ws.send(b)), moment = new Moment(); let snapAt = 0, snaps = 0;
+const standIn = PRETEND && new Uint8Array(files.standIn);         // practice shows a person who doesn't exist, and says so
 const wanted = () => settings.photo && !PRETEND && !!camera && !photo.bytes;
 const showPhoto = () => page?.send(photo.bytes ? Uint8Array.of(WHOLE, ...photo.bytes) : Uint8Array.of(WHOLE));
 function forgetPhoto() { photo.set(null); moment.reset(); snapAt = snaps = 0; showPhoto(); if (ws?.readyState === 1 && phone.answered) ws.send(JSON.stringify({ type: 'nophoto' })); }
@@ -83,7 +84,8 @@ async function start() {
     error(text, more) { stop(text, more); },
   };
   tell();
-  try { camera = PRETEND ? startPretend({ t0, on }) : (await import('./presage.js')).startCamera({ apiKey: key(), t0, on }); }
+  if (PRETEND) { photo.set(standIn); showPhoto(); }
+  try { camera = PRETEND ? startPretend({ t0, on, rest: unpackPhoto(standIn).rest }) : (await import('./presage.js')).startCamera({ apiKey: key(), t0, on }); }
   catch (err) { return stop('The camera didn\'t start.', String(err.message).replaceAll(key() || '\0', '[key]')); }
   connect(); tell();
 }
@@ -129,7 +131,8 @@ function connect() {
 const hello = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'hello', name: settings.name || 'Someone', look: settings.look, session, madeUp: PRETEND })); };
 
 async function keep() {
-  const now = clock(), from = Math.max(0, now - 60_000), here = kept.filter((e) => e.kind === 'status' && e.t <= from).at(-1)?.present ?? false;
+  const now = clock(), met = kept.find((e) => e.kind === 'status' && e.present)?.t ?? 0;      // a short call starts where the camera first saw you
+  const from = Math.max(0, now - 60_000, Math.min(met, now - 10_000)), here = kept.filter((e) => e.kind === 'status' && e.t <= from).at(-1)?.present ?? false;
   const length = now - from; if (length < 10_000) throw new Error('Talk for at least 10 seconds first.');
   const list = [{ kind: 'status', t: 0, present: here }, ...kept.filter((e) => e.t > from).map((e) => ({ ...e, t: e.t - from }))].sort((a, b) => a.t - b.t);
   const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -177,6 +180,7 @@ async function order(m) {
   else if (m.do === 'rtc') { if (!m.message.way && 'picture' in m.message) line.sharing = !!m.message.picture; if (ws?.readyState === 1 && phone.answered) ws.send(JSON.stringify({ ...m.message, type: 'rtc' })); return; }
   else if (m.do === 'photo') { settings.photo = !!m.on; save(); forgetPhoto(); }
   else if (m.do === 'retake') forgetPhoto();
+  else if (m.do === 'takenow') { moment.hurry = true; snapAt = 0; return; }
   else if (m.do === 'gotphoto') { if (ws?.readyState === 1 && phone.answered) ws.send(JSON.stringify({ type: 'photo', id: m.id, have: m.have })); return; }
   else if (m.do === 'cap' && line) line.cap = m.kbps === null ? Infinity : Number(m.kbps);
   else if (m.do === 'keep') await keep();

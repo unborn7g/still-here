@@ -72,14 +72,21 @@ export function faceAt(t) {
   return { points: out, talking: talk > .3 };
 }
 
-export function events(length = LENGTH) {
+// Moves one particular face: how far the made-up face has moved from its resting place, added to that person's own points.
+function onto(rest) {
+  const still = faceAt(20500).points, tall = (p) => Math.hypot(p[(RANGE.outline[0] + 9) * 2] - p[RANGE.outline[0] * 2], p[(RANGE.outline[0] + 9) * 2 + 1] - p[RANGE.outline[0] * 2 + 1]), size = tall(rest) / tall(still);
+  return (points) => points.map((v, i) => rest[i] + (v - still[i]) * size);
+}
+
+export function events(length = LENGTH, rest = null) {
+  const move = rest ? onto(rest) : (p) => p;
   const list = [];
   let last = null, phase = 0, nextBeat = 400;
   const quietSince = (t) => TALK.reduce((s, [a, b]) => (t >= a && t <= b ? 0 : t > b ? Math.min(s, t - b) : s), t);
   for (let t = 0; t <= length; t += 1000 / 30) {
     const here = isHere(t);
     if (here !== last) { list.push({ kind: 'status', t, present: here }); last = here; }
-    if (here) list.push({ kind: 'face', t, ...faceAt(t) });
+    if (here) { const f = faceAt(t); list.push({ kind: 'face', t, ...f, points: move(f.points) }); }
   }
   for (let t = 0; t <= length; t += 125) {
     if (!isHere(t)) continue;

@@ -54,7 +54,7 @@ function frame(now) {
     set('clock', `${Math.floor(at / 60000)}:${String(Math.floor(at / 1000) % 60).padStart(2, '0')}`);
     if (clock >= recording.length) {
       play(false);
-      ending('that was the minute', recording.madeUp ? 'In a real call, every movement comes from the person\'s camera. This minute was made up to show the drawing.' : `This was a recording, not a live call.${home ? '' : ` Still Here is ${WHAT[0].toLowerCase()}${WHAT.slice(1)}`}`, 'Play again');
+      ending('That was the minute', recording.madeUp ? 'In a real call, every movement comes from the person\'s camera. This person and this minute were made on a computer to show how it works.' : `This was a recording, not a live call.${home ? '' : ` Still Here is ${WHAT[0].toLowerCase()}${WHAT.slice(1)}`}`, 'Play again');
     }
   }
   requestAnimationFrame(frame);
@@ -88,10 +88,10 @@ const WHAT = 'A call that shows you\'re there when the network can\'t carry vide
 // front: this is the front page, so it also says what Still Here is
 export async function replay(bytes, front = false) {
   if (front) document.body.classList.add('front');
-  home = front;
+  home = front; document.body.classList.toggle('tape', !front);
   recording = unpack(bytes); if (recording.photo) portrait = await Portrait.from(recording.photo).catch((err) => { console.warn('photo', err); return null; });
   const day = new Date(`${recording.madeAt}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-  $('label').textContent = recording.madeUp ? 'recording, made-up movement' : `recording, ${day}`;
+  $('label').textContent = recording.madeUp ? 'A recording of a stand-in, made on a computer' : `A recording, kept ${day}`;
   $('network').addEventListener('input', () => { weaken(); if (!playing && $('ring').hidden && $('end').hidden) play(true); });       // a slider that does nothing looks broken
   $('toggle').addEventListener('click', () => play(!playing));
   $('again').addEventListener('click', () => { $('end').hidden = true; connect(); play(true); });
@@ -104,9 +104,9 @@ export async function replay(bytes, front = false) {
   const beside = front && matchMedia('(min-width:900px)').matches;       // wide screens have room for the introduction beside it
   if (recording.voice || (front && !beside)) {            // sound needs a tap first
     const sound = recording.voice && import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null);
-    pose(recording.look, true);
-    if (front && !beside) cover({ big: 'Still Here', small: WHAT, button: 'See how it works', note: recording.madeUp ? 'One minute with made-up movement. Nobody was measured. Drag the slider to weaken the network.' : `One real minute, recorded on ${day}. It isn't live. Drag the slider to weaken the network.` });
-    else cover({ big: recording.name, small: 'one minute, kept from a call', button: 'Play', note: `This is a recording from ${day}. It isn't live. Video is never kept, only their voice and what the camera read.` });
+    pose(recording.look, true, portrait);
+    if (front && !beside) cover({ big: 'Still Here', small: WHAT, button: 'See how it works', note: recording.madeUp ? 'This person isn\'t real. The face and the movement were made on a computer. Drag the slider to weaken the network.' : `One real minute, recorded on ${day}. It isn't live. Drag the slider to weaken the network.` });
+    else cover({ big: recording.name, small: `One minute, kept from a call on ${day}`, button: 'Play', note: `This is a recording. It isn't live. It holds their voice, one small photo and what the camera read, never video.` });
     $('answer').onclick = async () => { uncover(); if (!recording.voice) return play(true); speaker = new Speaker(); const s = await sound; if (s) await speaker.load(s.OpusDecoder); play(true); };
   } else play(true);
   if (location.search.includes('test')) globalThis.stillHere = { get seen() { return phone.look(clock); }, get clock() { return clock; }, get heard() { return speaker?.heard; }, jump(ms) { while (clock < ms) { step(1000 / 60); figure.update(phone.look(clock), 1000 / 60); } }, play };

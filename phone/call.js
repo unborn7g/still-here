@@ -22,7 +22,7 @@ export function call(room) {
   let phone = new Receiver(), opening = new Opening(), figure = new Figure(), speaker = null, warming = null, warmed = false, photo = new PhotoIn(), portrait = null, owed = null, owedAt = 0, ackAt = 0, look = memory.get();
   const sound = import(/* @vite-ignore */ new URL('/sound.js', location.href).href).catch(() => null), mine = new View($('mine'), $('preview'));
   document.body.classList.add('call'); mine.look(look);
-  $('label').textContent = 'connecting';
+  $('label').textContent = 'Connecting';
 
   const say = (o) => { if (ws?.readyState === 1) ws.send(typeof o === 'string' || o instanceof Uint8Array ? o : JSON.stringify(o)); };
   const video = new VideoIn($('video'), (m) => say({ ...m, type: 'rtc' }), say);
@@ -31,8 +31,8 @@ export function call(room) {
     pose(hello?.look, !!(hello && here));
     const eyes = globalThis.isSecureContext && navigator.mediaDevices?.getUserMedia;
     if (hello && here && eyes && !hello.madeUp && !warming) warm((warming = new AbortController()).signal).then((ok) => { warmed = ok; });
-    if (hello && here) cover({ big: hello.name, small: 'is calling', button: 'Answer', note: hello.madeUp ? 'Practice call with made-up movement. Nobody is really calling.' : eyes ? 'Your phone will ask to use the camera and microphone. If the network gets weak, drawings that move as you both do take over.' : 'You\'ll see them on video. If your network gets weak, a drawing that moves as they do takes over.' });
-    else cover({ big: 'not calling yet', note: 'Keep this page open. It will change when they call.' });
+    if (hello && here) cover({ big: hello.name, small: 'is calling', button: 'Answer', note: hello.madeUp ? 'Practice call with made-up movement. Nobody is really calling.' : eyes ? `Your phone asks before it uses your camera or microphone. It sends ${hello.name} your video, and one small photo so they can draw you if the network gets weak. Nothing is kept.` : `You'll see and hear ${hello.name}. If your network gets weak, you'll see them drawn, moving as they move.` });
+    else cover({ big: 'Not calling yet', note: 'Keep this page open. It will change when they call.' });
   };
 
   function connect() {
@@ -57,7 +57,7 @@ export function call(room) {
     };
     ws.onclose = ({ code }) => {
       if (mineWs !== ws || over) return; me?.leave();
-      if (code === 4001) { over = true; hang(); return ending('open somewhere else', 'This call was opened in another place, so it stopped here.', 'Bring it back here'); }
+      if (code === 4001) { over = true; hang(); return ending('Open somewhere else', 'This call was opened in another place, so it stopped here.', 'Bring it back here'); }
       setTimeout(connect, Math.min(8000, 500 * 1.7 ** tries++));
     };
   }
@@ -76,13 +76,13 @@ export function call(room) {
       if (m.session !== hello?.session) { phone = new Receiver(); opening = new Opening(); figure = new Figure(m.look); plain(); }
       else if (JSON.stringify(m.look) !== JSON.stringify(hello.look)) figure.look = { ...figure.look, ...m.look };
       hello = m; here = true; set('name', m.name);
-      $('label').textContent = m.madeUp ? 'made-up movement' : 'live'; document.title = `${m.name} is calling`;
+      document.title = `${m.name} is calling`;
       if (!answered) $('end').hidden = true;             // they're calling again
       waiting();
     } else if (m.type === 'rtc') { if (answered) (m.way === 'up' ? me.hear(m) : video.hear(m))?.catch((err) => console.warn('video', err)); }
     else if (m.type === 'photo') me?.photo.heard(m); else if (m.type === 'nophoto') plain();
     else if (m.type === 'caller') { const was = here; here = m.here; if (answered) { if (here && !was) answer(); else if (!here) me.leave(); } waiting(); }
-    else if (m.type === 'bye') { if (answered) { hang(); ending('call ended', `${hello?.name ?? 'They'} ended the call.`, ''); } answered = false; hello = null; here = false; waiting(); }
+    else if (m.type === 'bye') { if (answered) { hang(); plain(); ending('Call ended', `${hello?.name ?? 'They'} ended the call. Their photo and readings are gone from this phone.`, ''); } answered = false; hello = null; here = false; waiting(); }
   }
 
   const hang = () => { answered = false; plain(); video.close(); document.body.classList.remove('video', 'incall'); $('looks').hidden = true; me?.end(); me = null; speaker?.hush(); navigator.vibrate?.(0); };
@@ -102,11 +102,13 @@ export function call(room) {
     navigator.wakeLock?.request('screen').catch(() => {});
     const s = await sound; if (s && !speaker.decoder) speaker.load(s.OpusDecoder);
   };
-  $('hang').onclick = () => { say({ type: 'hung' }); hang(); ending('call ended', 'You ended the call.', 'Rejoin'); };
+  $('hang').onclick = () => { say({ type: 'hung' }); hang(); ending('Call ended', 'You hung up.', 'Call back'); };
   $('again').onclick = () => { $('end').hidden = true; if (over) { over = false; connect(); } answered = false; waiting(); };
   $('talk').onclick = () => me?.flipMic(); $('camera').onclick = () => me?.flipCamera();
   const paintLooks = chooser($('hair'), $('you'), (part) => { look = { ...look, ...part }; memory.put(look); mine.look(look); paintLooks(look); changed(); });
-  $('look').onclick = () => { paintLooks(look); $('looks').hidden = false; $('done').focus(); }; $('done').onclick = () => { $('looks').hidden = true; $('look').focus(); };
+  const photoSwitch = () => { $('usephoto').setAttribute('aria-checked', look.photo); $('plain').hidden = look.photo; };
+  $('usephoto').onclick = () => { look = { ...look, photo: !look.photo }; memory.put(look); me?.usePhoto(look.photo); photoSwitch(); changed(); };
+  $('look').onclick = () => { photoSwitch(); paintLooks(look); $('looks').hidden = false; $('done').focus(); }; $('done').onclick = () => { $('looks').hidden = true; $('look').focus(); };
 
   addEventListener('online', () => { if (ws?.readyState !== 1) { tries = 0; ws?.close(); connect(); } });
   addEventListener('pagehide', () => { if (answered) say({ type: 'hung' }); });
@@ -132,6 +134,7 @@ export function call(room) {
       const now = Date.now(), seen = opening.ease(phone.look(now), now), real = video.look();
       for (const h of phone.takeVoice(now)) speaker?.play(h);
       show(seen, figure, hello.name, ms, true, real);
+      const line = real ? 'Live' : { face: 'Weak network', breath: 'Very weak network', pulse: 'Almost no network', silent: 'Trying to reach them', away: 'Not in the picture' }[seen.level] ?? 'Connecting'; set('label', hello.madeUp ? `${line}. Made-up movement` : line);
       if (real || seen.level === 'face') weakAt = 0; else weakAt ||= now;
       if (me) me.down = weakAt && now - weakAt > 1500 ? 'weak' : 'fine';
       self(ms, now);

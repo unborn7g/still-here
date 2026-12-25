@@ -2,13 +2,13 @@
 // RULE: no movement here comes from a clock. Same readings in, same picture out.
 // The only timed changes are fades between levels, and they finish.
 //
-// The light follows the network. Day: the face is getting through. Sunset: only breathing.
-// Night: only a heartbeat. When readings stop, the colour drains and nothing moves.
+// When readings stop, the light goes and nothing moves.
 import { COUNT, RANGE } from './points.js';
 import { INKS } from './portrait.js';
 
-export const COLOURS = { day: '#ffc02e', dusk: '#f4603c', night: '#1b1440', gone: '#40347f', shirt: '#2a1e68', seam: '#5546a8', ink: '#170f38', cream: '#fff1d6', gold: '#ffc02e', coral: '#ff5a3c' };
-export const SKIN = ['#6f3f2a', '#94552f', '#b97443', '#dba06b', '#f3c9a0'];
+// Two inks on red paper, like the print their photo becomes. Without a photo, the person is this plain drawing.
+export const COLOURS = { sky: INKS.sky, gone: INKS.gone, shirt: INKS.shirt, seam: '#d5613f', ink: '#2a0d05', cream: INKS.light, coral: INKS.light };
+const PAPER = '#fff3e6';
 export const HAIR = ['short', 'curls', 'locs', 'bun', 'long', 'wrap', 'none'];
 
 const TAU = Math.PI * 2;
@@ -30,7 +30,7 @@ function trace(c, p, closed = false, start = true) {
 export class Figure {
   points = null;                    // last face we were given
   home = null;                      // where the head usually sits, so the drawing stays centred
-  glide = 0; onFace = null; video = false;
+  glide = 0; onFace = null; floor = 0; video = false; split = false;
   chest = 0;                        // 0 = breathed out, 1 = breathed in
   fade = { features: 0, body: 0, heart: 0, big: 0, dim: 0 };
 
@@ -85,28 +85,24 @@ export class Figure {
   // Before a call: a plain shape, with no face, because nothing has been read yet.
   pose(awake = true) {
     this.poster = true; this.points = NEUTRAL(); this.home = null; this.chest = .3;
-    this.fade = { features: 0, body: 1, heart: 0, big: 0, dim: awake ? 0 : 1 };
+    this.fade = { features: this.photo ? 1 : 0, body: 1, heart: 0, big: 0, dim: awake ? 0 : 1 };
   }
 
   // The colours of this moment. The page around the drawing uses them too.
   scene() {
-    const { features, big, dim } = this.fade, f = ease(features), n = ease(big), d = ease(dim) * .74;
-    if (this.photo?.ok) { const k = ease(dim), sky = blend(INKS.sky, INKS.gone, k * .8), at = (q) => blend(q, sky, k * .55); return { sky, shirt: blend(INKS.shirt, INKS.gone, k), text: INKS.text, out: (q) => at(q === COLOURS.coral || q === '#8e86b8' ? INKS.light : q) }; }
-    const out = (q) => blend(q, COLOURS.night, d), fk = Math.max(f, this.poster ? 1 : 0);
-    const sky = blend(blend(blend(COLOURS.dusk, COLOURS.day, fk), COLOURS.night, n), COLOURS.gone, ease(dim) * (1 - n) * .94), shirt = out(blend(COLOURS.shirt, COLOURS.night, n));
-    const [r, g, b] = rgb(sky);
-    return { sky, shirt, text: r * .3 + g * .59 + b * .11 > 105 ? COLOURS.ink : COLOURS.cream, out };
+    const k = ease(this.fade.dim), sky = blend(INKS.sky, INKS.gone, k * .8);      // when nothing gets through, the light goes
+    return { sky, shirt: blend(INKS.shirt, INKS.gone, k), text: INKS.text, out: (q) => blend(q, sky, k * .55) };
   }
 
   draw(c, w, h) {
-    if (this.video && this.glide >= 1 && this.under === w * h) return; this.under = this.video && this.glide >= 1 ? w * h : 0;       // real video covers it, so save the battery
+    if (!this.split && this.video && this.glide >= 1 && this.under === w * h) return; this.under = this.video && this.glide >= 1 ? w * h : 0;       // real video covers it, so save the battery
     c.clearRect(0, 0, w, h);
     const { features, body } = this.fade, f = ease(features), { shirt, out } = this.scene();
     const { S } = this.anchor(w, h);
     if (this.photo?.ok && this.printed(c, w, h)) return this.heart(c, w, h, S, out);
     // With no face getting through, everything about the person turns into one silhouette.
     this.tone = (q) => blend(shirt, out(q), f);
-    this.skin = SKIN[this.look.skin] ?? SKIN[1];
+    this.skin = PAPER;
     this.shirt = shirt; this.seam = blend(shirt, out(COLOURS.seam), .3 + f * .5);
     this.ink = this.tone(COLOURS.ink);
     this.lw = Math.max(2, S * .019);
@@ -147,7 +143,7 @@ export class Figure {
       for (let i = 0; i < COUNT; i++) { const x = this.points[i * 2] - this.home.x, y = this.points[i * 2 + 1] - this.home.y; live[i * 2] = r.x + x * cos - y * sin; live[i * 2 + 1] = r.y + x * sin + y * cos; }
     }
     const { features, body, dim } = this.fade, breath = ease(this.chest); this.near = 0;
-    this.spot = [a.ox + a.S * .5, a.oy + a.S * Math.min(1.18, photo.below - .22) - breath * a.S * .055];
+    this.spot = [a.ox + a.S * .5, Math.min(a.oy + a.S * Math.min(1.18, photo.below - .22), h - this.floor - a.S * .22) - breath * a.S * .055];
     return photo.draw(c, w, h, live, a, { features: ease(features), body: ease(body), gone: ease(dim), breath, sky: part(sky), light: part(INKS.light) });
   }
 
@@ -377,7 +373,7 @@ export class Figure {
     if (this.photo?.ok && k < 1) { const r = size * 1.9; c.globalAlpha = ease(heart) * (1 - k); c.beginPath(); c.arc(x, y, r, 0, TAU); this.fill(c, this.scene().sky); }     // clear of the dots, so a beat is easy to see
     path(size * (1 + push * mix(.3, .13, k)));
     c.globalAlpha = ease(shown) * known; this.fill(c, coral);
-    if (known < 1) { c.globalAlpha = ease(shown) * (1 - known); this.stroke(c, 1.5, out('#8e86b8')); }
+    if (known < 1) { c.globalAlpha = ease(shown) * (1 - known); this.stroke(c, 1.5, out(INKS.light)); }
     c.globalAlpha = 1;
   }
 }
