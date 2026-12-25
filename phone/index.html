@@ -143,8 +143,8 @@ body:not(.incall) #mine{display:none}
 #four canvas{position:absolute;inset:0;width:100%;height:100%}
 #four .since{position:absolute;inset:18px 18px auto;font:clamp(24px,2.600vw,42px)/.9 Display,system-ui}
 #four .plate{position:absolute;left:10px;right:10px;bottom:10px;border-radius:22px;padding:13px 16px 15px;--tint:#0b103073}#four h3{font:600 19px/1.2 Text,system-ui}#four p{font-size:16px;line-height:1.3;margin-top:2px}
-#facts{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(24px,4vw,64px);margin-top:clamp(48px,6vw,90px)}
-#facts p{max-width:36ch;font-size:19px;line-height:1.45}
+#facts{display:grid;grid-template-columns:repeat(2,1fr);gap:clamp(24px,4vw,64px);margin-top:clamp(48px,6vw,90px)}
+#facts p{max-width:44ch;font-size:19px;line-height:1.45}
 @media (max-width:799px){#four{grid-template-columns:1fr}#four .view{aspect-ratio:1/1.05}#facts{grid-template-columns:1fr}#four li{margin-bottom:14px}}
 
 /* wide: the words stand either side of the person */
@@ -211,6 +211,7 @@ footer{left:auto;box-sizing:content-box;width:clamp(336px,28vw,390px);padding-bo
   <div id="facts">
     <p>Nothing here is guessed. Every movement is a reading that arrived. When readings stop, the picture stops, and you're told how long it has been.</p>
     <p>The caller's laptop reads face points, breathing and heartbeat through its camera, with Presage's SmartSpectra SDK. The other person only taps a link on their phone.</p>
+    <p>During a call, the caller's heart and breathing numbers also go to Presage, which passes them to Anthropic, an AI company, for automatic summaries. The caller is told before the camera starts. Video, voice and face points aren't included, and nothing about the other person goes to Presage.</p>
     <p>The camera and microphone turn on only when you press the button. Either of you can turn them off. This isn't a medical device.</p>
   </div>
 </section>

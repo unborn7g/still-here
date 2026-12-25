@@ -32,6 +32,8 @@ Open the hosted page and the demo is there, with no sign-up, no key and no camer
 | Usability and user experience | The other person taps a link, with nothing to install. The caller always sees what is reaching them (`app/window.js`), and can hide the heartbeat, mute the voice or turn off the video. |
 | Originality and creativity | The readings carry the call when the video can't. The drawing stops when the person leaves or the readings stop, and the page says how long it has been. `src/receiver.js` holds those rules, and `test/receiver.test.js` and `test/core.test.js` check them. |
 
+**Prize categories:** overall, and Best Accessibility or Wellbeing Use. It's for people whose network can't carry a video call: they can still see that someone is there, moving and breathing. It needs very little data, the other person has nothing to install, and there's a way to be seen without showing your camera. It respects a phone's "reduce motion" setting, and what's on screen is also described in words for screen readers. It makes no health claims.
+
 ## Results from real calls
 
 **Waiting for the calls.** Nothing here has been measured on real calls yet. This section will say how many calls were made, on which phones and networks, how often the drawing took over, and what went wrong.
@@ -87,8 +89,9 @@ The front page plays one kept minute, with a slider that weakens the network. Th
 ## Consent and data
 
 - The camera and microphone turn on only when you press the button. Closing the window or ending the call turns them off.
-- Presage's SDK processes the camera, and contacts Presage's servers during the call. Its optional telemetry is turned off here.
-- The other person's phone asks before using its camera and microphone. The call still works if they say no. Presage never gets their picture: their face points are worked out on their own phone.
+- **What Presage gets:** its SDK reads the camera on the caller's laptop. During every session it also sends the caller's derived measurements, such as heart rate, breathing rate and heart rate variability, to Presage, with session details. Presage passes the measurements to Anthropic, an AI company, to write its automatic "Insights". Pictures, video, audio and face points aren't part of that. **Neither this app nor the caller can turn it off.** Still Here never asks for an Insight, shows one or sends any text with it, and says all this on screen before the camera starts.
+- **How long Presage keeps it:** Insights for as long as the developer's Presage account is open, then up to 60 days. Usage records for up to 365 days. The SDK also signs in and counts usage. Its optional telemetry is turned off here. To see, correct or delete data, write to support@presagetech.com. The details are in [Presage's privacy policy](https://presagetech.com/legal/privacy-policy#b), as read on 25 December 2026.
+- The other person's phone asks before using its camera and microphone. The call still works if they say no. Presage gets nothing about them: their face points are worked out on their own phone.
 - One small picture of each of you is sent at the start of a call, with the background removed, so the dots look like the person. Both screens say so before the call, and either of you can turn it off. It goes through the relay, which doesn't store it. Neither side keeps it after the call, and the picture is never part of a kept minute.
 - While the network can carry it, you see each other's camera picture. The video goes straight between the two devices, encrypted. If they can't connect directly, it goes through the relay instead, encrypted on the way there and back but readable by the relay. Nothing stores it. Either of you can turn it off, before the call or during it. With it off, no video is sent, your own screen shows only your dots, and turning it on in a call takes two presses.
 - To find each other, both devices ask Cloudflare's STUN server for their internet address, and each learns the other's.

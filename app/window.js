@@ -173,7 +173,7 @@ function paint(old) {
   if (!old) { $('name').value = s.name; $('relay').value = s.relay ?? ''; }
   set('wheresum', s.hosted ? 'Your link opens on any phone' : 'Your link works on this Wi-Fi only. Change that');
   $('keyfield').hidden = s.hasKey; set('cost', s.practice ? 'Practice: made-up movement, no camera, no credits.' : 'Uses about 2 Presage credits a minute while the camera is on.');
-  set('start', s.practice ? 'Start practice' : 'Turn on the camera');
+  $('presage').hidden = !!s.practice; set('start', s.practice ? 'Start practice' : 'Turn on the camera');
   paintLooks(s.look); figure.look = { ...figure.look, ...s.look };
   set('hint1', s.hint); if (s.stage === 'setup' && mic && old?.stage !== 'setup') { mic.stop(); mic = null; }
   if (s.link && $('link').textContent !== s.link) { set('link', s.link); const q = qrcode(0, 'M'); q.addData(s.link); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('qr').querySelector('path').setAttribute('fill', '#0b1030'); $('qr').querySelector('rect')?.setAttribute('fill', '#ffffff'); }
