@@ -10,9 +10,11 @@ import { unpack } from '../src/recording.js';
 import { Sender } from '../src/sender.js';
 import { Speaker } from '../src/voice.js';
 import { ago } from '../src/words.js';
+import { ZONES, placeOf, rangeText, speedAt, speedText, zoneAt } from './meter.js';
 import { $, calm, cover, ending, pose, set, show, uncover } from './screen.js';
 
-const TOP = 30;                     // kbit/s with the slider all the way up
+const TOP = 30;                     // kbit/s to start with. A kept minute has no video in it, so more than this adds nothing to see
+const HINT = 'Drag to make the network worse on purpose and see what each side of a call would see.', NO_VIDEO = 'A call shows real video at this speed. This minute has none in it, so you still see the dots.';
 const PAUSE = 'M6 4h4v16H6zM14 4h4v16h-4z', PLAY = 'M7 4l13 8-13 8z';
 const WHAT = 'A call that shows you\'re there when the network can\'t carry video.';
 let recording, portrait = null, main, others = [], speaker = null, clock = 0, begin = 0;
@@ -23,7 +25,7 @@ class Feed {
   index = 0; phone = new Receiver();
   constructor(at) {
     this.link = new Link((bytes, now) => this.phone.accept(bytes, now));
-    this.sender = new Sender(this.link.send, this.link.drop, this.link.backlog); this.sender.useVoice(recording.voice);
+    this.sender = new Sender(this.link.send, this.link.drop, this.link.backlog); this.sender.useVoice(true);       // a call has a voice on it, so a silent minute keeps to the same limits
     this.figure = new Figure(recording.look); this.figure.calm = calm; this.figure.photo = portrait;
     if (at) { this.sender.take({ kind: 'status', t: at, present: true }); while (recording.events[this.index].t < at) this.index++; }
   }
@@ -34,22 +36,13 @@ class Feed {
   }
 }
 
-// Slider position to kbit/s. Each quarter or so is one level, so none of them is hard to find.
-function speedAt(x) {
-  const n = main.sender.needs;
-  const stops = [[0, 0], [.2, 0], [.21, n.pulse], [.46, n.breath * .98], [.47, n.breath], [.73, n.face * .98], [.74, n.face], [1, TOP]];
-  for (let i = 1; i < stops.length; i++) if (x <= stops[i][0]) {
-    const [a, u] = stops[i - 1], [b, v] = stops[i], k = (x - a) / (b - a);
-    return u > 0 ? u * (v / u) ** k : k < 1 ? 0 : v;
-  }
-  return TOP;
-}
+const STOPS = [0, .6, 4, TOP, 300].map((k) => Math.round(placeOf(k) * 1000)), [NONE, HEART, BREATH, FACE] = STOPS;        // where each name under the slider takes you
 
 // Left alone, the front page weakens the network by itself once, so nobody has to find the slider to see what this is.
 // Only the network is moved. What the person does still comes from the recording.
-const TOUR = [[0, 1000], [6000, 1000], [6800, 600], [11400, 600], [12100, 330], [16300, 330], [17100, 1000], [19700, 1000], [20100, 60], [28400, 60], [29000, 1000]];
+const TOUR = [[0, FACE], [6000, FACE], [6800, BREATH], [11400, BREATH], [12100, HEART], [16300, HEART], [17100, FACE], [19700, FACE], [20100, NONE], [28400, NONE], [29000, FACE]];
 function tour() {
-  const t = clock - begin; let x = 1000;
+  const t = clock - begin; let x = FACE;
   for (let i = 1; i < TOUR.length; i++) if (t <= TOUR[i][0]) { const [a, u] = TOUR[i - 1], [b, v] = TOUR[i]; x = u + (v - u) * (t - a) / (b - a); break; }
   if (t > TOUR.at(-1)[0]) touring = false;
   if (Math.round(x) !== Number($('network').value)) { $('network').value = x; weaken(); }
@@ -71,7 +64,7 @@ function step(ms) {
 function picture(ms) {
   const seen = main.phone.look(clock);
   if (clock < 2600 && recording.voice && seen.level === 'waiting') main.figure.fade.body = 1;        // the still shape stays up until they come through
-  else show(seen, main.figure, recording.name, ms, recording.voice);
+  else show(seen, main.figure, recording.name, ms, recording.voice, false, ZONES[zoneAt(kbps)].name === 'video');
   for (const o of others) if (o.visible) o.draw();
 }
 
@@ -104,8 +97,8 @@ function weaken() {
   const x = $('network').value / 1000;
   kbps = speedAt(x);
   $('track').style.setProperty('--at', `${x * 100}%`); $('track').style.setProperty('--v', x);
-  const text = kbps === 0 ? 'no signal' : `${kbps < 1 ? kbps.toFixed(1) : Math.round(kbps)} kbit/s`;
-  set('speed', text); $('network').setAttribute('aria-valuetext', text);
+  const zone = zoneAt(kbps), text = speedText(kbps); set('speed', text); $('zones').dataset.now = ZONES[zone].name; set('hint', ZONES[zone].name === 'video' ? NO_VIDEO : HINT);
+  $('network').setAttribute('aria-valuetext', `${text} kbit/s, ${$('zones').children[zone].firstChild.data}`);
 }
 
 // The same minute, sent over four networks at once.
@@ -150,9 +143,9 @@ export async function replay(bytes, front = false) {
   $('label').textContent = recording.madeUp ? 'Made-up movement. Nobody was filmed.' : `Recording, ${day}`;
   const move = () => { touring = false; weaken(); if (!playing && $('ring').hidden && $('end').hidden) play(true); };       // a slider that does nothing looks broken
   $('network').addEventListener('input', move);
-  for (const b of $('zones').children) b.onclick = () => { $('network').value = b.dataset.to; move(); };
+  [...$('zones').children].forEach((b, i) => { b.querySelector('small').textContent = rangeText(i); b.onclick = () => { $('network').value = STOPS[i]; move(); }; });
   $('toggle').addEventListener('click', () => play(!playing));
-  const start = () => { touring = home && !recording.voice && !calm; $('network').value = 1000; weaken(); };
+  const start = () => { touring = home && !recording.voice && !calm; $('network').value = FACE; weaken(); };
   $('again').addEventListener('click', () => { $('end').hidden = true; kbps = TOP; connect(); start(); play(true); });
   // Hidden behind another tab, it waits. A silent one carries on when you're back, unless you were the one who paused it.
   // One with a voice waits for Play, so nobody is startled.
