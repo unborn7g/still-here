@@ -1,7 +1,7 @@
 // What makes the dots look like the real person: one small picture, taken once when the call starts and cut out of its background.
 // The picture itself never moves. It's bent to follow face points and breaths that arrived, and when those stop, it stops.
 import { SIDE, cut, open } from './cutout.js';
-import { COUNT, RANGE } from './points.js';
+import { COUNT, RANGE, tilt } from './points.js';
 
 export const PHOTO = 7, MOST_BYTES = 15000;         // first byte of the message, and the most it may weigh
 const FACE = 72, WIDE = 196, HIGH = 220, UP = 80;   // pixels: a face's height, the picture, and where the middle of the face sits in it
@@ -88,7 +88,7 @@ export class Portrait {
   across = 66;                      // how many dots tall the face is drawn
   id = ++made; out = new Float32Array(4); field = new Float32Array(0);
   constructor(d, ref) {
-    this.ref = ref; this.f = middle(ref); let w = WIDE, h = HIGH, px = new Float32Array(w * h * 4);
+    this.ref = ref; this.f = middle(ref); this.lean = tilt(ref); let w = WIDE, h = HIGH, px = new Float32Array(w * h * 4);
     for (let i = 0; i < w * h; i++) { const x = i % w, y = i / w | 0, s = (y * WIDE * 2 + x) * 4, a = d[s + WIDE * 4] / 255; px[i * 4] = d[s] * a; px[i * 4 + 1] = d[s + 1] * a; px[i * 4 + 2] = d[s + 2] * a; px[i * 4 + 3] = a; }
     // Where the picture really ends: people sit close to the camera, so it often stops at the chest.
     const full = (n, at) => { let c = 0; for (let i = 0; i < n; i++) if (px[at(i) * 4 + 3] > .5) c++; return c; }; this.low = h; while (this.low > UP + 40 && full(w, (x) => (this.low - 1) * w + x) < 6) this.low--; this.left = 0; while (this.left < 60 && full(h, (y) => y * w + this.left) < 3) this.left++; this.right = w; while (this.right > w - 60 && full(h, (y) => y * w + this.right - 1) < 3) this.right--;
@@ -98,7 +98,7 @@ export class Portrait {
 
   // Works out how the picture is bent for this moment. H: where the face is on screen. f: 1 while face points arrive, 0 when only breathing does.
   pose(H, trunk, f, pitch) {
-    const { S, ox, oy, p, breath } = H, { ref, f: mid } = this, k = this.k = FACE / S * (mid.h / FACE), home = (i) => [ox + (ref[i * 2] - mid.x) / k, oy + (ref[i * 2 + 1] - mid.y) / k];
+    const { S, ox, oy, p, breath } = H, { ref, f: mid } = this, k = this.k = FACE / S * (mid.h / FACE), lc = Math.cos(-this.lean) / k, ls = Math.sin(-this.lean) / k, home = (i) => { const x = ref[i * 2] - mid.x, y = ref[i * 2 + 1] - mid.y; return [ox + x * lc - y * ls, oy + x * ls + y * lc]; };         // upright, like the live points
     const to = this.to ??= new Float32Array(COUNT * 2); for (let i = 0; i < COUNT; i++) { const n = home(i); to[i * 2] = mix(n[0], p[i][0], f); to[i * 2 + 1] = mix(n[1], p[i][1], f); }
     // The head moves as one piece: the best single stretch, turn and shift that takes the screen's face back to the picture's.
     let n = 0, mx = 0, my = 0, ux = 0, uy = 0; const each = (fn) => { for (const name of STEADY) for (let i = RANGE[name][0]; i < RANGE[name][1]; i++) fn(to[i * 2], to[i * 2 + 1], ref[i * 2], ref[i * 2 + 1]); };

@@ -20,6 +20,12 @@ for (const [name, list] of Object.entries(PARTS)) {
 }
 export const COUNT = PICKED.length;
 
+// How far the head leans to one side, from the sides of the face and the outer corners of the eyes. 0 is upright.
+export function tilt(points) {
+  const slope = (i, j) => Math.atan2(points[j * 2 + 1] - points[i * 2 + 1], points[j * 2] - points[i * 2]);
+  return (slope(RANGE.outline[0] + 14, RANGE.outline[0] + 4) + slope(RANGE.eyeA[0], RANGE.eyeB[0])) / 2;
+}
+
 // Pixels in, a flat list out. Everything is divided by the picture's height, so camera size doesn't matter.
 export function pick(points, frameHeight) {
   const out = new Float32Array(COUNT * 2);

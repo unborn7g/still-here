@@ -7,7 +7,7 @@
 // like seeds in a sunflower, and each one takes its size and colour from the painting under it.
 // The dots follow the network. Face: thousands of small ones. Breathing: a few hundred big ones.
 // Heartbeat: only the dot at the heart is left. When readings stop, the colour drains, the heart is an empty ring and nothing moves.
-import { COUNT, RANGE } from './points.js';
+import { COUNT, RANGE, tilt } from './points.js';
 
 export const COLOURS = { day: '#2338c4', dusk: '#1b2a86', night: '#101842', gone: '#1c2140', ink: '#0b1030', cloth: '#7d95ff', faint: '#93a0dc', heart: '#ff6a2b' };
 export const SKIN = ['#7a4226', '#9c5a30', '#bd7a48', '#dba474', '#f2cbab'];
@@ -77,7 +77,9 @@ export class Figure {
       this.points = seen.face;
       const f = frame(seen.face);
       const pull = this.home ? 1 - Math.exp(-dt / 4000) : 1;
-      this.home ??= { x: f.x, y: f.y, h: f.h, brow: f.brow };
+      if (!this.home) { const from = this.photo?.lean; this.home = { x: f.x, y: f.y, h: f.h, brow: f.brow, lean: from !== undefined && Math.abs(from - f.lean) < .3 ? from : f.lean, since: 0 }; }
+      // How they usually hold their head, or how the camera sits, isn't a lean. It's learned in seconds, then very slowly.
+      this.home.since += dt; this.home.lean = mix(this.home.lean, f.lean, 1 - Math.exp(-dt / (this.home.since < 4000 ? 2500 : 20000)));
       for (const k of ['x', 'y', 'h', 'brow']) this.home[k] = mix(this.home[k], f[k], pull);
     }
     if (seen.breath !== null) this.chest += (seen.breath - this.chest) * (1 - Math.exp(-dt / 140));
@@ -128,7 +130,7 @@ export class Figure {
     const t = beat === null || beat === undefined ? null : beat, push = t === null ? 0 : t < 90 ? t / 90 : Math.max(0, 1 - (t - 90) / 330) ** 2;
     const { S } = this.anchor(w, h), ripple = t !== null && t < 720 && !this.calm && d < .4 && k < .5 ? t : null;
     // Nothing new arrived and nothing is fading: the picture is already right.
-    const now = [w, h, this.points?.[0], this.points?.[37], this.points?.[150], this.chest.toFixed(3), f, k, d, body, this.fade.heart, push, ripple, t !== null && t < 1100 && !this.calm ? t : -1, S, this.glide, thin, this.photo?.id ?? JSON.stringify(this.look)].join();
+    const now = [w, h, this.points?.[0], this.points?.[37], this.points?.[150], this.chest.toFixed(3), this.home?.lean.toFixed(3), f, k, d, body, this.fade.heart, push, ripple, t !== null && t < 1100 && !this.calm ? t : -1, S, this.glide, thin, this.photo?.id ?? JSON.stringify(this.look)].join();
     if (now === this.drawn) return; this.drawn = now;
     c.clearRect(0, 0, w, h);
     if (!this.points && body > 0) this.points = NEUTRAL();
@@ -196,9 +198,9 @@ export class Figure {
   // Turns camera points into screen points, and works out which way the head is facing.
   place(w, h, S) {
     const base = this.home ?? frame(this.points), k = S / base.h, breath = ease(this.chest);
-    const { ox, oy } = this.anchor(w, h);
+    const { ox, oy } = this.anchor(w, h), level = -(this.home?.lean ?? 0) * (1 - ease(this.glide)), lc = Math.cos(level) * k, ls = Math.sin(level) * k;      // over real video it stays on the real face
     const p = [];
-    for (let i = 0; i < COUNT; i++) p.push([ox + (this.points[i * 2] - base.x) * k, oy + (this.points[i * 2 + 1] - base.y) * k]);
+    for (let i = 0; i < COUNT; i++) { const x = this.points[i * 2] - base.x, y = this.points[i * 2 + 1] - base.y; p.push([ox + x * lc - y * ls, oy + x * ls + y * lc]); }
     const part = (name) => p.slice(...RANGE[name]);
     const o = part('outline'), top = o[0], chin = o[9], right = o[4], left = o[14];
     const mid = [(top[0] + chin[0]) / 2, (top[1] + chin[1]) / 2], high = Math.hypot(top[0] - chin[0], top[1] - chin[1]) / 2;
@@ -397,11 +399,11 @@ export class Figure {
 
 const ease = (x) => x * x * (3 - 2 * x);
 
-function frame(points) {            // middle and height of the face outline
+function frame(points) {            // middle, height and tilt of the face
   const get = (i) => [points[i * 2], points[i * 2 + 1]], top = get(0), chin = get(9), l = get(14), r = get(4);
   const high = (i) => { const q = get(i), dx = top[0] - chin[0], dy = top[1] - chin[1]; return 2 * ((q[0] - chin[0]) * dx + (q[1] - chin[1]) * dy) / (dx * dx + dy * dy || 1) - 1; };
   const [a] = RANGE.browA, [b] = RANGE.browB;
-  return { brow: Math.max(high(a + 2), high(b + 2)), x: (l[0] + r[0]) / 2, y: (top[1] + chin[1]) / 2, h: Math.hypot(top[0] - chin[0], top[1] - chin[1]) };
+  return { lean: tilt(points), brow: Math.max(high(a + 2), high(b + 2)), x: (l[0] + r[0]) / 2, y: (top[1] + chin[1]) / 2, h: Math.hypot(top[0] - chin[0], top[1] - chin[1]) };
 }
 
 // A plain outline for calls that start on a network too weak to have sent a face yet.
