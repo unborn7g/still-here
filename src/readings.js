@@ -23,7 +23,9 @@ export class Presence {
     }
     const n = points.length / 2, at = [cx / n, cy / n];
     if (Math.hypot(x, y) / n > JUMP) { this.alive = 0; return false; }   // a different face
-    this.alive = most > STILL ? Math.min(PROOF * 2, this.alive + 1) : Math.max(0, this.alive - 2);
+    // A slow camera hands over the same picture twice or so. That says nothing either way, but a frozen one keeps doing it.
+    this.repeats = most === 0 ? (this.repeats ?? 0) + 1 : 0;
+    if (!this.repeats || this.repeats > 3) this.alive = most > STILL ? Math.min(PROOF * 2, this.alive + 1) : Math.max(0, this.alive - 2);
     // Same place, moments later: that's them again, so it takes less to be sure.
     const same = t - this.seenAt < 5000 && Math.hypot(at[0] - this.where[0], at[1] - this.where[1]) < .15;
     if (this.alive < (same ? 4 : PROOF)) return false;

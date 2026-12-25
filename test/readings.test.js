@@ -46,3 +46,10 @@ test('heartbeats land on the peaks of the pulse wave', () => {
   assert.ok(beats.length > 17 && beats.length < 21, `${beats.length} beats`);
   for (const t of beats) assert.ok(Math.abs(t / 833 - Math.round(t / 833)) < .05);
 });
+
+test('a slow camera that repeats each picture is still believed, within two seconds', () => {
+  for (const hold of [2, 3]) {
+    const out = run((r) => { for (let i = 0; i < 120; i++) { const at = Math.floor(i / hold) * hold * 33; r.face(i * 33, jitter(faceAt(16500).points, at)); } });
+    const seen = out.find((e) => e.kind === 'face'); assert.ok(seen && seen.t < 2000, `held ${hold}: ${seen?.t}`);
+  }
+});
