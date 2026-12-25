@@ -1,9 +1,20 @@
 // The relay for phones on the same Wi-Fi. The hosted one (relay/worker.js) does the same job for everyone else.
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { HEADERS, ID, Room, isMinute, newId } from '../src/room.js';
+
+// Browsers hide a computer's address on the network behind a made-up name (abc.local). Many phones and hotspots can't look such a
+// name up, and then the two sides never find each other and there's no video. This relay knows both addresses, so it puts them back.
+// They only ever pass between the two people on the call, who are on the same network already.
+const HIDDEN = /[0-9a-f-]{36}\.local\b/gi;
+export const lan = () => Object.entries(os.networkInterfaces()).flatMap(([n, l]) => (l ?? []).map((i) => ({ ...i, n }))).filter((i) => i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254') && !/virtual|vethernet|vmware|wsl|loopback/i.test(i.n))[0]?.address;
+export function reveal(text, address) {
+  const ip = (address ?? '').replace(/^::ffff:/, ''), real = !ip || ip === '::1' || ip.startsWith('127.') ? lan() : ip;
+  return real && text.startsWith('{') && text.includes('.local') ? text.replace(HIDDEN, real) : text;
+}
 
 export function relay({ files, folder, port }) {
   const rooms = new Map(), store = path.join(folder, 'minutes');
@@ -42,8 +53,9 @@ export function relay({ files, folder, port }) {
     if (url.pathname !== '/line' || !ID.test(id)) return socket.destroy();
     sockets.handleUpgrade(req, socket, head, (ws) => {
       const room = rooms.get(id) ?? new Room(); rooms.set(id, room);
-      const side = { send: (d) => ws.readyState === 1 && ws.send(d), close: (c, r) => ws.close(c, r) };
-      ws.on('message', (data, binary) => room.message(side, binary ? new Uint8Array(data) : data.toString()));
+      const phone = url.searchParams.get('as') === 'phone', { localAddress, remoteAddress } = socket;
+      const side = { send: (d) => ws.readyState === 1 && ws.send(phone && typeof d === 'string' ? reveal(d, localAddress) : d), close: (c, r) => ws.close(c, r) };
+      ws.on('message', (data, binary) => room.message(side, binary ? new Uint8Array(data) : phone ? reveal(data.toString(), remoteAddress) : data.toString()));
       ws.on('close', () => { room.leave(side); if (room.empty) setTimeout(() => { if (room.empty && rooms.get(id) === room) rooms.delete(id); }, 600_000).unref(); });
       ws.on('error', () => ws.terminate());
       room.enter(side, { as: url.searchParams.get('as'), key: url.searchParams.get('key') });

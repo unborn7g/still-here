@@ -2,7 +2,6 @@
 // The window you see is a page served to this computer only.
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { WebSocketServer } from 'ws';
@@ -10,15 +9,16 @@ import { ACK, BUNDLE, Line, THEIRS, ackFor, readAck } from '../src/line.js';
 import { pack } from '../src/recording.js';
 import { newId } from '../src/room.js';
 import { FILM, FILMED } from '../src/film.js';
+import { ACROSS, PHOTO } from '../src/portrait.js';
 import { shrink } from './picture.js';
-import { relay } from './relay.js';
+import { lan, relay } from './relay.js';
 import { startPretend } from './pretend.js';
 import files from 'pages';                          // the built pages, put in by scripts/build.js
 
 const PORT = Number(process.env.STILL_HERE_PORT) || 4310, NEAR = PORT + 1, folder = process.cwd();
 const PRETEND = process.argv.includes('--practice'), IDLE = 10 * 60_000;
 const settingsAt = path.join(folder, 'still-here-settings.json');
-let settings = { name: '', look: { hair: 'short', skin: 1, glasses: false, beard: false }, relay: '', video: true, minutes: [] };
+let settings = { name: '', look: { hair: 'short', skin: 1, glasses: false, beard: false }, relay: '', video: true, photo: true, minutes: [] };
 try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsAt, 'utf8')) }; } catch { /* first time */ }
 const save = () => fs.writeFileSync(settingsAt, JSON.stringify(settings, null, 2));
 
@@ -31,13 +31,12 @@ function address(text) {
   const t = text.trim(); if (!t) return '';
   try { const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`); if (!u.hostname.includes('.') && u.hostname !== 'localhost') throw 0; return u.origin; } catch { throw new Error('That doesn\'t look like a web address.'); }
 }
-const lan = () => Object.entries(os.networkInterfaces()).flatMap(([n, l]) => (l ?? []).map((i) => ({ ...i, n }))).filter((i) => i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254') && !/virtual|vethernet|vmware|wsl|loopback/i.test(i.n))[0]?.address;
 const hosted = () => (process.env.STILL_HERE_RELAY ?? settings.relay ?? '').replace(/\/+$/, '');
 const base = () => hosted() || `http://127.0.0.1:${NEAR}`;
 
 let stage = 'setup', camera = null, t0 = 0, hint = '', trouble = '', detail = '', startedAt = 0, aloneSince = 0;
 let ws = null, room = '', secret = '', session = '', phone = { here: false, answered: false }, them = '', phoneAt = 0, owed = null, owedAt = 0, ackAt = 0, tries = 0, relayOk = false, relayProblem = '';
-let line = null, kept = [], muted = false, heartHidden = false, page = null, lastKept = null, gotAt = 0, pictureAt = 0;
+let line = null, kept = [], muted = false, heartHidden = false, page = null, lastKept = null, snapped = false, gotAt = 0, pictureAt = 0;
 const clock = () => Date.now() - t0;
 
 function newLine() {
@@ -63,7 +62,7 @@ function event(e) {
 async function start() {
   if (camera || stage !== 'setup') return;
   if (!PRETEND && !key()) { trouble = 'Add your Presage key first.'; return tell(); }
-  t0 = startedAt = aloneSince = Date.now(); trouble = detail = hint = ''; kept = []; firsts = new Set(); stage = 'starting'; console.log(PRETEND ? 'Practice started.' : 'Camera started.'); session = newId();
+  t0 = startedAt = aloneSince = Date.now(); trouble = detail = hint = ''; kept = []; snapped = false; firsts = new Set(); stage = 'starting'; console.log(PRETEND ? 'Practice started.' : 'Camera started.'); session = newId();
   room ||= newId(); secret ||= newId(20); line = null; line = newLine(); page?.send(JSON.stringify({ type: 'session', session }));
   const on = {
     event,
@@ -71,7 +70,7 @@ async function start() {
     hint(text) { hint = text; },
     picture(buf, w, h, stride, format) {                // to our own window, at most 24 a second, and never in a queue
       first('the camera picture is arriving', `: ${w} x ${h}, format ${format}${format in [0, 1, 2, 3] ? '' : ', which I can\'t show as video'}`);
-      const now = Date.now(); if (!settings.video || !page || page.waiting() > 1e6 || now - pictureAt < 38) return;
+      const now = Date.now(); if (!(settings.video || (settings.photo && !snapped)) || !page || page.waiting() > 1e6 || now - pictureAt < 38) return;
       const small = shrink(buf, w, h, stride, format); if (small) { pictureAt = now; page.send(small); }
     },
     error(text, more) { stop(text, more); },
@@ -100,7 +99,7 @@ function connect() {
       const b = new Uint8Array(data);
       if (!phone.answered) return; phoneAt = gotAt;
       if (b[0] === ACK && b.length === 4) { line.now = clock(); line.ack(...readAck(b)); }
-      else if (b[0] === FILM || b[0] === FILMED) page?.send(b);
+      else if (b[0] === FILM || b[0] === FILMED || b[0] === PHOTO) page?.send(b);
       else if (b[0] === BUNDLE && b.length >= 3) { owed = (b[1] << 8) | b[2]; owedAt = Date.now(); const copy = b.slice(); copy[0] = THEIRS; page?.send(copy); }
       return;
     }
@@ -118,14 +117,18 @@ function connect() {
   me.onerror = () => { relayProblem = hosted() ? 'Can\'t reach the relay. Trying again.' : 'The link isn\'t ready. Trying again.'; };
   me.onclose = () => { if (me !== ws) return; relayOk = false; phone.here = phone.answered = phone.video = false; line?.leave(); tell(); if (camera) setTimeout(connect, Math.min(8000, 500 * 1.7 ** tries++)); };
 }
-const hello = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'hello', name: settings.name || 'Someone', look: settings.look, session, madeUp: PRETEND })); };
+const hello = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'hello', name: settings.name || 'Someone', look: settings.look, photo: settings.photo, video: settings.video && !PRETEND, session, madeUp: PRETEND })); };
 
-async function keep() {
+// The dots come from the window, and only when the person ticked the box. Anything that isn't dots is refused: a photo can't get in.
+function dotsFrom(text) {
+  if (!text || PRETEND) return null; const b = new Uint8Array(Buffer.from(String(text), 'base64')); if (b[0] !== 1 || b[1] !== ACROSS || b.length > 40_000) throw new Error('The dots didn\'t save. Try again.'); return b;
+}
+async function keep({ voice = true, dots = null } = {}) {
   const now = clock(), from = Math.max(0, now - 60_000), here = kept.filter((e) => e.kind === 'status' && e.t <= from).at(-1)?.present ?? false;
   const length = now - from; if (length < 10_000) throw new Error('Talk for at least 10 seconds first.');
   const list = [{ kind: 'status', t: 0, present: here }, ...kept.filter((e) => e.t > from).map((e) => ({ ...e, t: e.t - from }))].sort((a, b) => a.t - b.t);
   const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const file = pack({ name: settings.name || 'Someone', look: settings.look, madeUp: PRETEND, madeAt: day, length }, list);
+  const file = pack({ name: settings.name || 'Someone', look: settings.look, madeUp: PRETEND, madeAt: day, length, voice, dots: dotsFrom(dots) }, list);
   const r = await fetch(`${base()}/minute`, { method: 'POST', body: file, signal: AbortSignal.timeout(20_000) });
   if (!r.ok) throw new Error('The minute didn\'t save. Check the internet and try again.');
   const { id, key: k } = await r.json();
@@ -143,7 +146,7 @@ const linkBase = () => hosted() || `http://${lan() ?? 'localhost'}:${NEAR}`;
 function state() {
   return {
     type: 'state', stage, hint, trouble, detail, them, quiet: phone.incall ? Date.now() - phoneAt : 0, practice: PRETEND, hasKey: PRETEND || !!key(), name: settings.name, look: settings.look,
-    link: camera ? `${linkBase()}/c/${room}` : '', hosted: !!hosted(), relay: settings.relay, relayOk, relayProblem, phone, muted, heartHidden, video: settings.video && !PRETEND,
+    link: camera ? `${linkBase()}/c/${room}` : '', hosted: !!hosted(), relay: settings.relay, relayOk, relayProblem, phone, muted, heartHidden, video: settings.video && !PRETEND, photo: settings.photo,
     waited: camera ? Math.round((Date.now() - startedAt) / 1000) : 0,
     net: line && phone.answered ? { level: line.level, kbps: line.speed, using: line.using, sent: line.sentBytes, late: Math.round(line.backlog()) } : null,
     cap: line && line.cap !== Infinity ? line.cap : null,
@@ -156,6 +159,7 @@ async function order(m) {
   if (m.do === 'setup') {
     if (typeof m.name === 'string') settings.name = m.name.trim().slice(0, 24);
     if (m.look) settings.look = { hair: String(m.look.hair), skin: Number(m.look.skin) || 0, glasses: !!m.look.glasses, beard: !!m.look.beard };
+    if (typeof m.photo === 'boolean') settings.photo = m.photo;
     if (m.key) settings.key = String(m.key).trim();
     if (typeof m.relay === 'string') settings.relay = address(m.relay);
     save(); hello();
@@ -164,10 +168,11 @@ async function order(m) {
   else if (m.do === 'stop') await stop();
   else if (m.do === 'mute') muted = !!m.on;
   else if (m.do === 'hideHeart') { heartHidden = !!m.on; if (line) { line.sender.heartHidden = heartHidden; line.sender.beats = []; line.sender.hurry = true; } if (heartHidden) kept = kept.filter((e) => e.kind !== 'beat'); }
-  else if (m.do === 'video') { settings.video = !!m.on; save(); }
+  else if (m.do === 'video') { settings.video = !!m.on; save(); hello(); }
+  else if (m.do === 'snapped') snapped = !!m.on;          // with the video off, the window needs the camera only until the one small picture is taken
   else if (m.do === 'rtc') { if (!m.message.way && 'picture' in m.message) line.sharing = !!m.message.picture; if (ws?.readyState === 1 && phone.answered) ws.send(JSON.stringify({ ...m.message, type: 'rtc' })); return; }
   else if (m.do === 'cap' && line) line.cap = m.kbps === null ? Infinity : Number(m.kbps);
-  else if (m.do === 'keep') await keep();
+  else if (m.do === 'keep') await keep({ voice: m.voice !== false, dots: m.dots });
   else if (m.do === 'forget') await forget(m.id);
   tell();
 }
@@ -189,7 +194,7 @@ const server = http.createServer((req, res) => {
   const file = files.caller[req.url.split('?')[0].slice(1) || 'index.html'];
   res.writeHead(file ? 200 : 404, { 'content-type': file?.type ?? 'text/plain', 'cache-control': 'no-store' }); res.end(file?.body);
 });
-const sockets = new WebSocketServer({ noServer: true, maxPayload: 65536 });
+const sockets = new WebSocketServer({ noServer: true, maxPayload: 131_072 });
 let closing = null;
 server.on('upgrade', (req, socket, head) => {
   if (![`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`].includes(req.headers.origin)) return socket.destroy();
@@ -198,6 +203,7 @@ server.on('upgrade', (req, socket, head) => {
     if (session) page.send(JSON.stringify({ type: 'session', session })); if (line) { line.sender.again(line.now); }
     s.on('message', (data, binary) => {
       if (binary) {                 // your voice: when it started, then the sound
+        if (data[0] === PHOTO) { if (settings.photo && phone.answered && ws?.readyState === 1) { ws.send(data); first('your picture was sent'); } return; }
         if (data[0] === FILM || data[0] === FILMED) { if (phone.answered && ws?.readyState === 1 && ws.bufferedAmount < 60_000) ws.send(data); return; }
         if (!camera || muted || data.length < 10) return;
         event({ kind: 'voice', t: data.readDoubleLE(1) - t0, piece: new Uint8Array(data.subarray(9)) }); return;
