@@ -1,6 +1,7 @@
 // Runs on the phone. It plays back readings that arrived and never invents one.
 // When readings run out, everything holds still. Nothing here loops, guesses ahead or idles.
 import { BREATH_STEP, Decoder, KIND, VOICE_STEP } from './codec.js';
+import { LATE } from './tap.js';
 
 const FRESH = { face: 1300, voice: 1500, breath: 2900, pulse: 4500 };      // ms before a layer counts as gone
 const SILENCE = 3800, SLOW_SILENCE = 10500;                   // ms before we stop saying they're here
@@ -41,11 +42,13 @@ export class Receiver {
   low = Infinity; lowFrom = null;
   faceAt = 0; breathAt = 0; pulseAt = 0;                    // when each kind last got here, by this phone's clock
   heardT = null; present = null; steady = false; talking = false; heartHidden = false;
-  packets = 0; slow = false; shown = 'waiting';
+  packets = 0; slow = false; shown = 'waiting'; tap = false; tapId = -1;
 
   accept(bytes, now) {
     const p = this.decoder.decode(bytes);
     if (!p) return;
+    // A tap is not a reading. It changes nothing about what's drawn, or about how long ago they were last heard.
+    if (p.kind === 'tap') { if (p.id !== this.tapId && now - p.t - this.offset < LATE) this.tap = true; this.tapId = p.id; return; }
     this.packets++;
     this.offset = Math.min(this.offset, now - p.t);
     // Computers sometimes set their clock right in the middle of a call. If nothing has come close to on time for a while, that's what happened.
@@ -99,6 +102,8 @@ export class Receiver {
   // Sound that has arrived, with how many ms from now each part should play. The lips wait for it.
   get voiceDelay() { return this.voiceLag.ms; }
   takeVoice(now) { const out = this.heard.map((h) => ({ ...h, wait: h.t + this.voiceDelay - (now - this.offset) })); this.heard = []; return out; }
+
+  takeTap() { const t = this.tap; this.tap = false; return t; }          // true once for every tap that arrived in time
 
   // What the phone should show right now.
   look(now) {

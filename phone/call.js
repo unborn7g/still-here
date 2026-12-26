@@ -12,6 +12,7 @@ import { warm } from '../src/tracker.js';
 import { View } from '../src/view.js';
 import { VideoIn } from '../src/video.js';
 import { Speaker } from '../src/voice.js';
+import { felt, landed } from '../src/tap.js';
 import { Me } from './me.js';
 import { $, brief, calm, cover, ending, pose, set, show, uncover } from './screen.js';
 
@@ -81,7 +82,7 @@ export function call(room) {
     if (m.type === 'hello') {
       if (m.session !== hello?.session) { phone = new Receiver(); opening = new Opening(); figure = new Figure(m.look); theirPhoto = null; }
       else if (JSON.stringify(m.look) !== JSON.stringify(hello.look)) figure.look = { ...figure.look, ...m.look };
-      hello = m; here = true; if (!pop.swapped) set('name', m.name); if (m.photo === false) theirPhoto = figure.photo = null;
+      hello = m; here = true; if (me) $('here').hidden = !m.taps; if (!pop.swapped) set('name', m.name); if (m.photo === false) theirPhoto = figure.photo = null;
       if (!answered) $('label').textContent = m.madeUp ? 'Made-up movement' : ''; document.title = `${m.name} is calling`;
       if (!answered) $('end').hidden = true;             // they're calling again
       waiting();
@@ -96,7 +97,7 @@ export function call(room) {
   function changed() {
     if (!me) return; me.look = look; me.photo = look.photo !== false; mine.figure.photo = me.photo ? me.snap.portrait : null; mine.figure.drawn = ''; const now = JSON.stringify(me.about()); if (answered && now !== told) { told = now; say(me.about()); }
     const eyes = me.able, mic = me.mic === 'on', cam = me.camera === 'on' && !me.veil;
-    speaker?.route(mic); $('talk').hidden = $('look').hidden = $('camera').hidden = !eyes; $('mine').hidden = !eyes || me.camera === 'asking'; pop.show(!$('mine').hidden);
+    $('here').hidden = !hello?.taps; speaker?.route(mic); $('talk').hidden = $('look').hidden = $('camera').hidden = !eyes; $('mine').hidden = !eyes || me.camera === 'asking'; pop.show(!$('mine').hidden);
     $('talk').setAttribute('aria-pressed', !mic); name($('talk'), { blocked: 'Microphone blocked', none: 'No microphone', off: 'Unmute' }[me.mic] ?? 'Mute');
     $('camera').setAttribute('aria-pressed', !cam); name($('camera'), { blocked: 'Camera blocked', none: 'No camera', off: 'Turn camera on' }[me.camera] ?? (me.veil ? 'Turn your video on' : me.quiet ? 'Turn your video off' : 'Turn camera off'));
   }
@@ -104,12 +105,13 @@ export function call(room) {
     warming?.abort(); ring.stop();
     answered = true; uncover(); document.body.classList.add('incall'); phone = new Receiver(); opening = new Opening(); $('end').hidden = true; since = Date.now();
     speaker ??= new Speaker(); speaker.ctx.resume();
-    me = new Me($('preview'), say, changed); me.look = look; me.veil = me.quiet = look.video === false; me.warmed = warmed; mine.fresh(look); me.open(); answer(); changed();
+    me = new Me($('preview'), say, changed); me.look = look; me.veil = me.quiet = look.video === false; me.warmed = warmed; me.landed = () => { landed($('here')); set('spoken', `${hello?.name ?? 'They'} got your tap.`); }; mine.fresh(look); me.open(); answer(); changed();
     navigator.wakeLock?.request('screen').catch(() => {});
     const s = await sound; if (s && !speaker.decoder) speaker.load(s.OpusDecoder);
   };
   $('hang').onclick = () => { say({ type: 'hung' }); hang(); ending('Call ended', 'You ended the call.', 'Rejoin'); };
   $('again').onclick = () => { $('end').hidden = true; if (over) { over = false; connect(); } answered = false; waiting(); };
+  $('here').onclick = () => me?.line.sayHere();         // shows nothing yet: only an answer from their side says it arrived
   $('talk').onclick = () => me?.flipMic(); $('camera').onclick = () => { if (me?.veil && Date.now() > sure) { sure = Date.now() + 3500; return; } sure = 0; me?.flipCamera(); };         // showing your face takes a second tap
   $('ringvideo').onclick = () => { look = { ...look, video: look.video === false }; memory.put(look); waiting(); };
   const paintLooks = chooser($('hair'), $('you'), (part) => { look = { ...look, ...part }; memory.put(look); mine.look(look); paintLooks(look); changed(); }), photoSwitch = () => { const on = look.photo !== false; $('usephoto').setAttribute('aria-checked', on); $('looks').classList.toggle('withphoto', on); };
@@ -140,6 +142,7 @@ export function call(room) {
     if (answered && hello) {
       const now = Date.now(), seen = opening.ease(phone.look(now), now), real = video.look();
       for (const h of phone.takeVoice(now)) speaker?.play(h);
+      if (phone.takeTap()) { felt($('felt'), `${hello.name} tapped "I'm here"`, calm); set('spoken', `${hello.name} tapped I'm here.`); }
       show(seen, figure, hello.name, ms, true, real);
       const s = Math.floor((now - since) / 1000); set('label', pop.swapped ? `What ${hello.name} sees` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${hello.madeUp ? ' · Made-up movement' : hello.video === false && !real ? ' · Video off' : ''}`);
       if (real || seen.level === 'face') weakAt = 0; else weakAt ||= now;

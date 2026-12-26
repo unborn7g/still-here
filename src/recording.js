@@ -34,7 +34,7 @@ export function unpack(bytes) {
     const raw = bytes.subarray(at + 2, at + 2 + size); at += 2 + size;
     if (raw[0] === DOTS[0] && raw[1] === DOTS[1]) { dots = raw.slice(2); continue; }
     const p = decoder.decode(raw);
-    if (!p) continue;
+    if (!p || p.kind === 'tap') continue;
     if (p.kind === KIND.status) events.push({ kind: 'status', t: p.t, present: p.present });
     else if (p.kind === KIND.pulse) p.beats.forEach((t) => events.push({ kind: 'beat', t }));
     else if (p.kind === KIND.breath) p.values.forEach((value, i) =>

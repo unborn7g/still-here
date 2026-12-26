@@ -21,7 +21,7 @@ export class Me {
     this.preview = preview; this.send = send; this.changed = changed;
     this.line = new Line((bundle) => { for (const p of unbundle(bundle).packets) try { this.echo.accept(p, Date.now()); } catch { /* nothing to show */ } if (this.joined) send(bundle); });
     this.line.sender.heartHidden = true; this.line.sender.own = true;       // a phone can't read a heartbeat, so it never claims one
-    this.line.crowded = () => this.video?.rest();
+    this.line.crowded = () => this.video?.rest(); this.line.landed = () => this.landed?.();
     this.readings = new Readings((e) => { if (e.t >= 0) this.line.take(e); });
     this.tracker = new Tracker(preview, (at, points) => { this.line.sender.rate = this.tracker.rate; if (points) { this.readings.face(at - this.t0, points); if (this.photo) this.snap.offer(points); } else this.readings.say(at - this.t0); }, () => changed());
     // One small picture, taken here and cut out here, so the dots look like you. It's sent once per call, when the line is good.
@@ -30,7 +30,7 @@ export class Me {
   }
   get now() { return Date.now() - this.t0; }
   get able() { return !!(globalThis.isSecureContext && navigator.mediaDevices?.getUserMedia); }
-  about() { return { type: 'me', session: this.session, camera: this.camera, mic: this.mic, tracker: this.tracker.state, look: this.look, photo: this.photo, video: !this.veil }; }
+  about() { return { type: 'me', session: this.session, camera: this.camera, mic: this.mic, tracker: this.tracker.state, look: this.look, photo: this.photo, video: !this.veil, taps: true }; }
 
   // One question for both, so there's one box to tap. If there's no camera, the voice still goes.
   async open() {

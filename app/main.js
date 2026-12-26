@@ -44,6 +44,7 @@ function newLine() {
     page?.send(bundle);                                         // the laptop shows the very same bytes the phone gets
     if (phone.answered && ws?.readyState === 1) ws.send(bundle);
   });
+  l.landed = () => page?.send(JSON.stringify({ type: 'landed' }));
   l.crowded = () => page?.send(JSON.stringify({ type: 'crowded' }));
   l.now = clock(); l.sender.heartHidden = heartHidden; l.cap = line?.cap ?? Infinity; return l;
 }
@@ -117,7 +118,7 @@ function connect() {
   me.onerror = () => { relayProblem = hosted() ? 'Can\'t reach the relay. Trying again.' : 'The link isn\'t ready. Trying again.'; };
   me.onclose = () => { if (me !== ws) return; relayOk = false; phone.here = phone.answered = phone.video = false; line?.leave(); tell(); if (camera) setTimeout(connect, Math.min(8000, 500 * 1.7 ** tries++)); };
 }
-const hello = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'hello', name: settings.name || 'Someone', look: settings.look, photo: settings.photo, video: settings.video && !PRETEND, session, madeUp: PRETEND })); };
+const hello = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'hello', name: settings.name || 'Someone', look: settings.look, photo: settings.photo, video: settings.video && !PRETEND, taps: true, session, madeUp: PRETEND })); };
 
 // The dots come from the window, and only when the person ticked the box. Anything that isn't dots is refused: a photo can't get in.
 function dotsFrom(text) {
@@ -166,6 +167,7 @@ async function order(m) {
   } else if (m.do === 'them') them = String(m.name).trim().slice(0, 24);
   else if (m.do === 'start') await start();
   else if (m.do === 'stop') await stop();
+  else if (m.do === 'tap') { line?.sayHere(); return; }
   else if (m.do === 'mute') muted = !!m.on;
   else if (m.do === 'hideHeart') { heartHidden = !!m.on; if (line) { line.sender.heartHidden = heartHidden; line.sender.beats = []; line.sender.hurry = true; } if (heartHidden) kept = kept.filter((e) => e.kind !== 'beat'); }
   else if (m.do === 'video') { settings.video = !!m.on; save(); hello(); }

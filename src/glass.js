@@ -76,6 +76,13 @@ box-shadow:inset 0 0 0 .5px #ffffff40,inset 1.5px 1.5px 1px -1px #ffffffd9,inset
 .callbar .slash{opacity:0}.callbar [aria-pressed=true]{background:#0b1030;margin:0}.callbar [aria-pressed=true] .slash{opacity:1}
 .callbar .hang{background:#fff;color:#0b1030;width:88px;margin-left:6px;transition:transform .7s var(--spring)}.callbar .hang svg{filter:none;fill:currentColor;stroke:none;width:40px;height:40px}.callbar .hang:active{transform:scale(1.07);transition-duration:.12s}
 .callbar button:focus-visible{outline:3px solid #fff;outline-offset:-3px;border-radius:99px}.callbar .hang:focus-visible{outline-offset:3px}
+.callbar .tap{width:auto;padding:0 16px;font:inherit;font-size:16px;font-weight:600;white-space:nowrap;text-shadow:0 0 8px #0b103099}
+.callbar .tap::after{content:"";position:absolute;right:6px;top:7px;width:17px;height:17px;border-radius:50%;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b1030' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.500l4 4 8-9'/%3E%3C/svg%3E") center/13px no-repeat;opacity:0;scale:.6;transition:opacity .2s,scale .4s var(--spring)}.callbar .tap.landed::after{opacity:1;scale:1}
+@media (max-width:420px){.callbar button{width:62px}.callbar .hang{width:80px;margin-left:4px}.callbar .tap{padding:0 13px}}
+/* "I'm here", arriving: white light from the edges, once. Nothing orange, nothing round, nothing in the middle */
+#felt{position:fixed;inset:0;z-index:6;pointer-events:none}#felt i{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 90px 26px #e3eaffe0,inset 0 0 22px 5px #fff}
+#felt p{position:absolute;left:50%;translate:-50% 0;bottom:calc(112px + env(safe-area-inset-bottom));margin:0;width:max-content;max-width:88vw;opacity:0;padding:9px 18px;border-radius:99px;background:#fff;color:#0b1030;font-size:17px;font-weight:600;line-height:1.25;text-align:center}
+.felt #small{visibility:hidden}
 .callbar [hidden]{display:none}
 .small-round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;color:#fff;border:0;padding:0;cursor:pointer}.small-round svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 /* the pop-up: a glass frame, with the smaller of the two views lying in it */

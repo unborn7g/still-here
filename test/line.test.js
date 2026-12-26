@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Line, ackFor, readAck, unbundle } from '../src/line.js';
 import { Receiver } from '../src/receiver.js';
+import { KIND, encodeTap } from '../src/codec.js';
 import { pack, unpack } from '../src/recording.js';
 import { events } from '../madeup/movement.js';
 
@@ -111,4 +112,32 @@ test('after a dip, the voice is soon close to live again', () => {
     call((t) => (t > 12000 && t < 18000 ? low : 40), { to: 32000, each: (x) => { most = Math.max(most, x.phone.voiceDelay); if (x.now > 24000) after = Math.max(after, x.phone.voiceDelay, x.seen.layers.face ? x.phone.face.delay : 0); } });
     assert.ok(most <= 1500 && after < 600, `${low} kbit/s: up to ${Math.round(most)} ms, later ${Math.round(after)} ms`);
   }
+});
+
+// "I'm here"
+const tapAt = (speed, at, to = at + 20000) => { let sent = false, got = [], said = [], levels = new Set(), beats = new Set(); const out = call(speed, { to, each: (x) => {
+  if (!sent && x.now >= at) { x.line.landed = () => said.push(x.line.now); assert.equal(x.line.sayHere(), true); assert.equal(x.line.sayHere(), false, 'one at a time'); sent = true; }
+  if (x.phone.takeTap()) got.push(x.now); if (x.now > at - 6000) levels.add(x.seen.level); if (x.now > at) for (const b of x.phone.beats) beats.add(b); } }); return { ...out, got, said, levels, beats }; };
+test('a tap gets through at every level, even when only a heartbeat does', () => {
+  for (const [kbps, limit] of [[40, 700], [12, 1500], [3, 3500], [.8, 5000], [.4, 7000]]) {
+    const r = tapAt(() => kbps, 32000, 43000); assert.equal(r.got.length, 1, `${kbps} kbit/s: ${r.got}`); assert.ok(r.got[0] - 32000 < limit, `${kbps} kbit/s: ${r.got[0] - 32000} ms`);
+    assert.equal(r.said.length, 1); assert.ok(r.said[0] >= r.got[0], 'said before it was true');
+  }
+});
+test('taps cost the heartbeat nothing, over many weak networks', () => {
+  const run = (kbps, off) => { let shown = 0, all = 0, sent = 0, got = 0, said = 0; const beats = new Set();
+    call(() => kbps, { from: 20000, to: 43000, each: (x) => { x.line.landed = () => said++; if (off !== null && (x.now - off) % 5000 === 0) sent += x.line.sayHere() ? 1 : 0; got += x.phone.takeTap() ? 1 : 0; all++; if (!['silent', 'waiting', 'away'].includes(x.seen.level)) shown++; for (const b of x.phone.beats) beats.add(b); } });
+    assert.ok(got <= sent && said <= got); return { shown: shown / all, beats: beats.size, sent, got }; };
+  const sum = { a: 0, b: 0, beatsA: 0, beatsB: 0, sent: 0, got: 0 };
+  for (const k of [.4, .5, .6, .8, 1, 1.2]) for (const off of [700, 3100]) { const a = run(k, null), b = run(k, off); sum.a += a.shown; sum.b += b.shown; sum.beatsA += a.beats; sum.beatsB += b.beats; sum.sent += b.sent; sum.got += b.got; }
+  assert.ok(sum.b > sum.a * .95, `shown ${sum.b} against ${sum.a}`); assert.ok(sum.beatsB >= sum.beatsA * .95, `${sum.beatsB} heartbeats against ${sum.beatsA}`); assert.ok(sum.got > sum.sent * .7, `${sum.got} of ${sum.sent} arrived`);
+});
+test('a tap that didn\'t arrive shows nothing on either side, then or later', () => {
+  const r = tapAt((t) => (t > 29000 && t < 43000 ? 0 : 40), 32000, 60000); assert.deepEqual(r.got, []); assert.deepEqual(r.said, []); assert.equal(r.line.tap, null);
+});
+test('a tap is never taken for a reading, and an older app skips it', () => {
+  const a = new Receiver(), b = new Receiver(), bytes = encodeTap({ t: 5000, id: 7 }); assert.equal(bytes[0], KIND.empty); assert.ok(bytes.length < 7);
+  const s = new Line((m) => { for (const q of unbundle(m).packets) { a.accept(q, s.now + 100); b.accept(q, s.now + 100); } }); s.join(); for (const e of ALL) { if (e.t > 6000) break; s.now = e.t; s.take(e); s.tick(e.t); }
+  b.accept(bytes, 5900); for (const t of [5950, 6500, 9000, 15000]) { const now = JSON.stringify(a.look(t)); assert.equal(JSON.stringify(b.look(t)), now); } assert.equal(b.takeTap(), true); assert.equal(b.takeTap(), false); b.accept(bytes, 5960); assert.equal(b.takeTap(), false, 'the same tap twice');
+  const only = new Receiver(); only.accept(bytes, 5100); const seen = only.look(5200); assert.equal(seen.heartKnown, false); assert.equal(seen.beat, null); assert.equal(seen.level, 'waiting');
 });

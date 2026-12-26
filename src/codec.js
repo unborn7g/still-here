@@ -9,6 +9,7 @@ import { COUNT } from './points.js';
 export const KIND = { status: 0, pulse: 1, breath: 2, face: 3, voice: 4, empty: 15 };        // empty: only there to see how long it takes
 export const VOICE_STEP = 60;       // ms of sound in each piece
 export const BREATH_STEP = 125;     // ms between breath readings
+const TAP = 72;                     // the second byte of an "I'm here" tap. It's of the kind older versions skip, so they show nothing
 const GRID = 1200;                  // steps per picture height
 const BEAT_UNIT = 8;                // ms
 
@@ -51,6 +52,8 @@ export function encodeStatus({ t, present, heartHidden }) {
   w.byte((present ? 1 : 0) | (heartHidden ? 2 : 0));
   return w.done();
 }
+
+export function encodeTap({ t, id }) { const w = new Writer(); w.byte(KIND.empty); w.byte(TAP); w.varint(Math.round(t)); w.byte(id); return w.done(); }
 
 // slow: the next one of these may take a while, so don't call it silence too early
 export function encodePulse({ t, beats, heartHidden, slow }) {
@@ -138,8 +141,8 @@ export class FaceEncoder {
 export class Decoder {
   face = null;
   decode(bytes) {
-    if (bytes[0] === KIND.empty) return null;
     const r = new Reader(bytes);
+    if (bytes[0] === KIND.empty) { if (bytes[1] !== TAP) return null; r.at = 2; return { kind: 'tap', t: r.varint(), id: r.byte() }; }
     const kind = r.byte(), t = r.varint();
     if (kind === KIND.status) { const f = r.byte(); return { kind, t, present: !!(f & 1), heartHidden: !!(f & 2) }; }
     if (kind === KIND.pulse) {

@@ -14,6 +14,7 @@ import { Opening, Receiver } from '../src/receiver.js';
 import { WITH_VOICE } from '../src/sender.js';
 import { LEAST, MOST, VideoIn, VideoOut, lineUp } from '../src/video.js';
 import { View } from '../src/view.js';
+import { felt, landed } from '../src/tap.js';
 import { HERE, ago, say as write } from '../src/words.js';
 import { Microphone, Speaker } from '../src/voice.js';
 import { HEAD, PICTURE } from './wire.js';
@@ -81,6 +82,7 @@ let softAt = 0, spoken = '';
 function other(ms, now) {
   const p = s.phone, me = p.me ?? {}, name = s.them || 'They', seen = begin.ease(theirs.look(now), now), real = eyes.look() && me.camera === 'on', quiet = s.quiet > 6000;
   for (const h of theirs.takeVoice(now)) speaker?.play(h);
+  if (theirs.takeTap()) { felt($('felt'), `${s.them || 'They'} tapped "I'm here"`, calm); set('spoken', `${s.them || 'They'} tapped I'm here.`); }
   const off = me.video === false; let say = null, line = real ? '' : off ? 'Their video is off, so you see their dots' : 'Their network can\'t carry video';
   const away = (over, t, small) => ({ over, big: ago(t), small });
   if (!p.answered || quiet) { say = away(`Last heard from ${s.them || 'them'}`, s.quiet, 'Nothing is getting through.'); line = 'Trying to reach them'; }
@@ -107,6 +109,7 @@ function heard(m) {
   else if (m.type === 'answered') { photoSent = false; if (!m.back) theirPhoto = null; seenBy = new Receiver(); opening = new Opening(); if (!m.back) { theirs = new Receiver(); begin = new Opening(); them.fresh(); toast(`${s?.them || 'They'} answered`); } openVideo(); }
   else if (m.type === 'hung') { eyes.close(); toast(`${s?.them || 'They'} left the call`); }
   else if (m.type === 'rtc') (m.way === 'up' ? eyes.hear(m) : video?.hear(m))?.catch((err) => console.warn('video', err));
+  else if (m.type === 'landed') { landed($('bartap')); set('spoken', `${s?.them || 'They'} got your tap.`); }
   else if (m.type === 'crowded') video?.rest();
   else if (m.type === 'oops') { toast(m.text); $('keep').disabled = false; }
   else if (m.type === 'state') { const old = s; s = m; paint(old); }
@@ -133,6 +136,7 @@ $('start').onclick = async () => {
 };
 $('barmore').onclick = () => { const on = document.body.classList.toggle('details'); $('barmore').setAttribute('aria-pressed', on); pop.settle(); };
 $('usephoto').onchange = () => { photoSent = false; send({ do: 'setup', photo: $('usephoto').checked }); };
+$('bartap').onclick = () => send({ do: 'tap' });          // shows nothing yet: only an answer from their side says it arrived
 $('barmic').onclick = () => $('mute').click(); $('barcam').onclick = () => $('videobutton').click();
 $('barend').onclick = $('stop').onclick = $('cancel').onclick = () => { ring.stop(); eyes.close(); mic?.stop(); mic = null; speaker?.hush(); send({ do: 'stop' }); };
 $('copy').onclick = () => copy(s.link);
@@ -164,7 +168,7 @@ function paint(old) {
   if (s.stage === 'on' && s.relayOk && s.phone.here && !s.phone.answered && !s.phone.incall) ring.start(); else ring.stop(); if (s.stage !== 'on' && !$('keepask').hidden) askKeep(false); $('s-photo').hidden = s.practice || s.photo === false;
   if (incall) {
     if (s.phone.me?.look) them.look(s.phone.me.look);
-    $('barmic').hidden = !!micTrouble; $('barmic').setAttribute('aria-pressed', s.muted); named('barmic', s.muted ? 'Unmute' : 'Mute');
+    $('bartap').hidden = !s.phone.me?.taps; $('barmic').hidden = !!micTrouble; $('barmic').setAttribute('aria-pressed', s.muted); named('barmic', s.muted ? 'Unmute' : 'Mute');
     $('barcam').hidden = s.practice; $('barcam').setAttribute('aria-pressed', !s.video); named('barcam', s.video ? 'Turn camera off' : 'Turn camera on');
   } else { document.body.classList.remove('details'); $('barmore').setAttribute('aria-pressed', false); if (eyes.pc) eyes.close(); }
   if (s.stage !== 'on' && old?.stage === 'on') $('themin').value = '';

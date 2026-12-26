@@ -24,7 +24,7 @@ It never fakes you. Every movement is a reading that arrived. When readings stop
 
 ## For the judges
 
-Open the hosted page and the demo is there, with no sign-up, no key and no camera. It weakens the network by itself once, then it's yours: drag the slider, or press a level. Below it, the same moment plays on four networks at once. The demo's movement is made up for now, and the page says so.
+Open the hosted page and the demo is there, with no sign-up, no key and no camera. It opens as an incoming call. Answer it and you're the one on the weak network: it drops by itself from face to breathing to heartbeat, then comes back, in about 25 seconds. Then the slider is yours. **Skip** goes straight to the slider. Below it, the same moment plays on four networks at once. The demo's movement is made up for now, and the page says so.
 
 | Criterion | Where to look |
 |---|---|
@@ -74,8 +74,9 @@ Without a hosted relay, the link works only on the same Wi-Fi, and the other per
 4. The phone draws what arrived. The laptop draws the same packets, so you see what they see.
 5. `src/video.js` sends real video straight between the two while it fits. If they can't connect directly, `src/film.js` sends a smaller video through the relay. Video shows only while pictures really arrive, and the drawing runs underneath the whole time, so the switch takes about a second.
 6. On the phone, `src/tracker.js` finds the face points with MediaPipe. They travel back through the same steps.
+7. Either person can tap **I'm here**. It's about 6 bytes and rides along with a heartbeat, so it fits when nothing else does. The other screen glows white at the edges once, and a phone that can vibrate gives one short buzz. It isn't a reading and never changes one. If it doesn't arrive within 9 seconds, nothing is shown on either side.
 
-The front page plays one kept minute, with a slider that weakens the network. The front page moves that slider by itself once; it only ever moves the network, never the person. It plays a made-up minute, and says so, until you give it a real one: `npm run demo -- <the kept minute's link>`, then `npm run build`. `npm run demo -- made-up` goes back.
+The front page plays one kept minute, first as a call (`phone/story.js`), then with a slider that weakens the network. It only ever moves the network, never the person. It plays a made-up minute, and says so on screen, until you give it a real one. That's one file, `phone/demo.still`: `npm run demo -- <the kept minute's link>` puts it there, then `npm run build`. The name, the date, the voice and the best part to start from all come out of that file. It needs at least 27 seconds for the call. `npm run demo -- made-up` goes back.
 
 | Folder | What it does |
 |---|---|

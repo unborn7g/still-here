@@ -1,7 +1,8 @@
 // One end of the line. Both sides have one: it packs readings together, sends them, and works out from the
 // other side's answers how much the network in between can take. No speed test: it watches how long real packets wait.
-import { KIND } from './codec.js';
+import { KIND, encodeTap } from './codec.js';
 import { Sender } from './sender.js';
+import { LATE } from './tap.js';
 
 export const BUNDLE = 1, ACK = 2, THEIRS = 4;     // first byte of every message. THEIRS: a bundle from the phone, on its way to the window
 const EXTRA = 80;                                 // bytes the internet adds to every message, about
@@ -13,6 +14,8 @@ export class Line {
   pending = []; flying = []; acked = []; seq = 0; flushedAt = -Infinity;
   base = Infinity; queue = 0; upAt = -Infinity; squeezeAt = -Infinity; failed = new Map(); easy = true; backlogged = false; tried = null; sentBytes = 0; recent = []; slack = 0;
   asking = 0; test = null; askAt = -Infinity; askGap = 700; granted = 0; emptied = false; best = Infinity;
+
+  tap = null; tapCount = Math.floor(Math.random() * 256);         // the "I'm here" on its way, one at a time
 
   constructor(transmit) {
     this.transmit = transmit;
@@ -34,7 +37,18 @@ export class Line {
   get speed() { return Math.min(this.kbps, this.cap); }
   get level() { const s = this.sender; return s.carries('face') ? 'face' : s.carries('voice') ? 'voice' : s.carries('breath') ? 'breath' : s.carries('pulse') ? 'pulse' : 'none'; }
 
+  // "I'm here". False if the last one is still on its way. It rides with a heartbeat when that's all that fits, so it costs almost nothing.
+  sayHere() {
+    if (!this.joined || this.tap) return false;
+    this.tapCount = (this.tapCount + 1) & 255; this.tap = { t: this.now, id: this.tapCount, seq: null }; if (!this.sender.carries('breath')) this.sender.hurry = true; return true;
+  }
+  tapReady() {                      // may it leave now? Never into a line that's stuck
+    const tap = this.tap; if (!tap || tap.seq !== null || !this.joined || (this.flying.length && this.backlog() > 1200)) return false;
+    return this.sender.carries('breath') || !this.sender.present || this.now - tap.t > 250;        // on a tiny line, a moment for the heartbeat to come along
+  }
+
   join() {                          // the phone opened the line, or came back to it
+    if (this.tap?.seq != null) this.tap = null;          // whether that one arrived can't be known any more, so nothing is said about it
     this.joined = true; this.pace = 450; this.flying = []; this.acked = []; this.pending = [];
     this.test = null; this.asking = 0; this.askGap = 700; this.granted = 0; this.queue = 0; this.base = Infinity; this.failed.clear(); this.easy = true; this.upAt = this.now; this.tried = null;
     this.kbps = this.sender.needs.breath * 1.05;     // start small, climb fast
@@ -46,6 +60,7 @@ export class Line {
     this.slack = Math.max(held, this.slack * .9);
     const i = this.flying.findIndex((f) => f.seq === seq); if (i < 0) return;
     const silent = this.now - (this.acked.at(-1)?.at ?? this.now);
+    if (this.tap && this.tap.seq !== null && this.flying.slice(0, i + 1).some((f) => f.seq === this.tap.seq)) { const quick = this.now - this.tap.t < LATE; this.tap = null; if (quick) this.landed?.(); }
     const got = this.flying.splice(0, i + 1), sent = got.at(-1).at, took = Math.max(0, this.now - sent - held);
     if (silent > 5500 && this.backlogged) this.gone = true;
     this.best = Math.min(this.best + 2, took);        // unlike base, this isn't forgotten when the line comes back: a clogged line must not pass for a fresh one
@@ -97,6 +112,8 @@ export class Line {
       }
       this.sender.setNetwork(this.speed);
     } else this.sender.setNetwork(this.cap);
+    if (this.tap && this.now - this.tap.t > LATE) this.tap = null;         // it never got away, or never came back: gone, and nobody hears about it
+    if (this.tapReady()) return this.flush();
     // With nothing to say, still knock now and then. Without answers it could never learn that the network got better.
     if (this.joined && !this.pending.length && !this.flying.length && now - this.flushedAt > (this.kbps < 1 ? 3000 : 900)) return this.flush();
     const every = this.sender.carries('voice') ? 190 : this.sender.carries('breath') ? 900 : 0;
@@ -116,6 +133,7 @@ export class Line {
     this.flushedAt = this.now; this.seq = (this.seq + 1) & 65535;
     const out = [BUNDLE, this.seq >> 8, this.seq & 255];
     for (const { bytes } of this.pending) { if (bytes.length > 127) out.push((bytes.length & 127) | 128, bytes.length >> 7); else out.push(bytes.length); for (const b of bytes) out.push(b); }
+    if (this.joined && this.tap && this.tap.seq === null) { const b = encodeTap(this.tap); out.push(b.length, ...b); this.tap.seq = this.seq; }
     if (this.asking) { out.push((PAD & 127) | 128, PAD >> 7, KIND.empty); for (let i = 1; i < PAD; i++) out.push((i * 73) & 255); this.test = { seq: this.seq, need: this.asking }; this.asking = 0; }
     this.pending = [];
     const message = Uint8Array.from(out), size = message.length + EXTRA;
