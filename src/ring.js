@@ -31,11 +31,18 @@ export class Ring {
     const c = this.ctx; if (!this.out) { this.out = c.createGain(); this.out.connect(c.destination); }
     TAPS.forEach((ms, i) => { const when = due + ms; if (when < Math.max(notBefore, performance.now() - 20)) return; tap(c, this.out, Math.max(c.currentTime, c.currentTime + (when - performance.now()) / 1000), NOTES[this.kind][i], LOUD[this.kind]); this.heard++; });
   }
+  // Picked up: the ringing stops, and two soft taps of the same ring answer the finger. It's the first moment a page may make a sound.
+  pickup() {
+    this.stop(); const c = this.ctx; if (!c) return; const go = () => { const out = c.createGain(); out.connect(c.destination); [0, 1].forEach((i) => { tap(c, out, c.currentTime + .02 + i * .14, NOTES.phone[i * 2], .2); this.heard++; }); setTimeout(() => out.disconnect(), 1600); };
+    if (c.state === 'running') go(); else c.resume?.().then(go, () => {});
+  }
   stop() {                          // at once, not at the end of the round
     if (!this.on) return; this.on = false; this.waits?.forEach(clearTimeout);
     if (this.out) { const { out } = this, t = this.ctx.currentTime; this.out = null; out.gain.setValueAtTime(1, t); out.gain.linearRampToValueAtTime(0, t + .02); setTimeout(() => out.disconnect(), 80); }
     if (this.kind === 'phone') try { navigator.vibrate?.(0); } catch { /* not here */ }
   }
 }
+// White rings that spread from a button with the first and third tap, so the ringing can be seen before it can be heard.
+export function waves(el) { for (const [pseudoElement, delay] of [['::before', TAPS[0]], ['::after', TAPS[2]]]) el.animate([{ opacity: .85, scale: 1 }, { opacity: 0, scale: 1.8 }], { pseudoElement, duration: 1100, delay, easing: 'cubic-bezier(.2,.6,.4,1)' }); }
 // Makes a button breathe in time with the taps.
 export function pulse(el) { for (const ms of TAPS) el.animate([{ scale: 1 }, { scale: 1.1, offset: .3, easing: 'ease-out' }, { scale: 1 }], { duration: 270, delay: ms, easing: 'ease-in-out' }); }
