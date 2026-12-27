@@ -27,7 +27,7 @@ dress(); bar($('bar')); glass($('barmore'), document.querySelector('main'));
 const pop = new Pop({ frame: $('pop'), them: $('them'), me: $('picture'), size: () => (innerWidth >= 1100 ? [276, 210] : [212, 162]), room: () => ({ side: 24, top: 24, bottom: 24, right: document.body.classList.contains('details') ? 480 : 0 }),
   onSwap: (on) => { $('pop').setAttribute('aria-label', `${on ? s?.them || 'Them' : 'Your camera'}. Tap to swap the two views, or use the arrow keys to move it`); figure.drawn = them.figure.drawn = ''; } });
 // One small picture of you, taken and cut out here, so the dots look like you. Sent once per call.
-let snap = null, photoSent = false, sure = 0; const ring = new Ring('caller'); onLight(() => { fewer(true); figure.drawn = them.figure.drawn = ''; });
+let snap = null, photoSent = false, sure = 0; const ring = new Ring('caller');
 // With your video off, camera pictures land here, off the page, only until the small picture is taken. Then this is wiped and they stop coming.
 const shade = document.createElement('canvas'), dim = shade.getContext('2d', { alpha: false, willReadFrequently: true }); const wipe = (c) => { c.width = c.height = 1; };
 let theirPhoto = null, photoAt = 0;
@@ -77,6 +77,8 @@ function openVideo() {
 
 // The person you're calling: their video when it gets through, their drawing when it doesn't.
 const them = new View($('them')), eyes = new VideoIn($('themv'), (m) => send({ do: 'rtc', message: { ...m, way: 'up' } }), post), soft = $('soft').getContext('2d', { alpha: false });
+// Only now, because on a slow laptop this runs at once, and it needs the picture of them to exist.
+onLight(() => { fewer(true); figure.drawn = them.figure.drawn = ''; });
 let softAt = 0, spoken = '';
 function other(ms, now) {
   const p = s.phone, me = p.me ?? {}, name = s.them || 'They', seen = begin.ease(theirs.look(now), now), real = eyes.look() && me.camera === 'on', quiet = s.quiet > 6000;

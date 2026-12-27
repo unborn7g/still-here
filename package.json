@@ -9,6 +9,7 @@
     "practice": "node scripts/build.js && node dist/still-here.cjs --practice",
     "build": "node scripts/build.js",
     "demo": "node scripts/demo.js",
+    "measure": "node tools/measure.js",
     "test": "node --test \"test/*.test.js\""
   },
   "engines": {

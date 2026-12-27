@@ -24,7 +24,9 @@ It never fakes you. Every movement is a reading that arrived. When readings stop
 
 ## For the judges
 
-Open the hosted page and the demo is there, with no sign-up, no key and no camera. It weakens the network by itself once, then it's yours: drag the slider, or press a level. Below it, the same moment plays on four networks at once. The demo's movement is made up for now, and the page says so.
+**Try it now:** https://still-here.stillherecall.workers.dev
+
+The demo is on the front page, with no sign-up, no key and no camera. It weakens the network by itself once, then it's yours: drag the slider, or press a level. Below it, the same moment plays on four networks at once. The demo's movement is made up for now, and the page says so.
 
 | Criterion | Where to look |
 |---|---|
@@ -32,15 +34,25 @@ Open the hosted page and the demo is there, with no sign-up, no key and no camer
 | Usability and user experience | The other person taps a link, with nothing to install. The caller always sees what is reaching them (`app/window.js`), and can hide the heartbeat, mute the voice or turn off the video. |
 | Originality and creativity | The readings carry the call when the video can't. The drawing stops when the person leaves or the readings stop, and the page says how long it has been. `src/receiver.js` holds those rules, and `test/receiver.test.js` and `test/core.test.js` check them. |
 
-**Prize categories:** overall, and Best Accessibility or Wellbeing Use. It's for people whose network can't carry a video call: they can still see that someone is there, moving and breathing. It needs very little data, the other person has nothing to install, and there's a way to be seen without showing your camera. It respects a phone's "reduce motion" setting, and what's on screen is also described in words for screen readers. It makes no health claims.
+**Prize categories:** Best Overall Human-Sensing App, Best Accessibility or Wellbeing Use, and Best Game or Interactive Experience.
 
-## Results from real calls
+**Accessibility or wellbeing:** it's for people whose network can't carry a video call: they can still see that someone is there, moving and breathing. It needs very little data, the other person has nothing to install, and there's a way to be seen without showing your camera. It respects a phone's "reduce motion" setting, and what's on screen is also described in words for screen readers. It makes no health claims.
 
-**Waiting for the calls.** Nothing here has been measured on real calls yet. This section will say how many calls were made, on which phones and networks, how often the drawing took over, and what went wrong.
+**Interactive experience:** live signals decide everything on the other person's screen: what moves, what stops, and how much of you is left. On the demo page you play with the network speed yourself.
+
+## What has been tested so far
+
+- **Live, on a laptop webcam (24 December 2026):** with a window behind me, Presage found my face after 11 seconds, my breathing after 16 and my heartbeat after 23.
+- **A first real call, the same day:** from a laptop to an Android phone on the same Wi-Fi. The drawing moved, the heartbeat showed, and the call dropped and recovered on a very weak network. The drawing leaned while I sat straight, and it didn't look like me, so that look was replaced.
+- **Live, on a small, older laptop (27 December 2026):** the app read a friend through its webcam, heartbeat included. That is the live clip in the demo video. The webcam's brightness kept changing and the laptop's internet dropped several times, and both can stop Presage.
+- **The main minute in the demo video** was filmed on a phone and read from the file by the same SDK: 60 seconds, 42 heartbeats.
+- **The weak network:** `npm run measure` prints the results in my DEV post. It runs the call's own sender, a simulated weak network and the call's own receiver, with made-up movement.
+
+A real call with the picture made of dots, over mobile data, hasn't been measured yet.
 
 ## Try it without a camera
 
-You need [Node.js](https://nodejs.org) 22.12 or newer.
+You need [Node.js](https://nodejs.org). Take the newest long-term version (LTS), because older ones miss the December 2026 security fixes.
 
 ```
 npm install
@@ -97,6 +109,7 @@ The front page plays one kept minute, with a slider that weakens the network. Th
 - To find each other, both devices ask Cloudflare's STUN server for their internet address, and each learns the other's.
 - The other person also gets face points, breathing, heartbeat times and your voice. The laptop shows which of these are being sent. You can hide the heartbeat and mute the voice.
 - The relay passes a call along and doesn't store it.
+- **Where a kept minute is stored:** on the hosted relay if you filled in a web address, and only on your laptop, in the `minutes` folder, if you didn't.
 - The laptop holds the last minute in memory. The last minute is your voice and readings, never video, and never anything of the other person's. It's saved only if you press **Keep the last minute**, and you choose what it holds. Then anyone with the link can play it, and save it as a video on their own device, until you press **Delete**. A video someone has already saved can't be deleted from here.
 - **Without your voice:** every reading in the file is the same, byte for byte.
 - **With your dots:** this is off unless you tick it. The file then holds the colour of about 44 dots across your face, and nothing in between: the picture's own pixels aren't in it, and only a rough copy could be made from the dots. They still look like you, so people who know you may recognise you.
